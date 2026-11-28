@@ -136,7 +136,7 @@ class MAVLinkCLI(BaseNodeCLI):
         self.register_cmd("prearm", self.cmd_prearm, "Why won't it arm? Runs the Pixhawk pre-arm checks and lists failing sensors", aliases=["why", "checks"])
         self.register_cmd("calibrate", self.cmd_calibrate, "Pixhawk calibration, DISARMED only: calibrate <gyro|level|baro|all> (all = gyro, level, baro in order)", aliases=["cal"])
         self.register_cmd("baroflight", self.cmd_baroflight, "Baro flight prep, DISARMED only: heightsrc baro, then calibrate baro")
-        self.register_cmd("heightsrc", self.cmd_heightsrc, "Height source: heightsrc [lidar|baro] (normal flights: lidar; over the platform: baro). Disarmed only", aliases=["hsrc"])
+        self.register_cmd("heightsrc", self.cmd_heightsrc, "Height source: heightsrc [lidar|baro]. On the ground; in flight only in LOITER/GUIDED over the pad (lidar must be OK)", aliases=["hsrc"])
         self.register_cmd("autoheight", self.cmd_autoheight,
                           "Auto height source by mode (LOITER/GUIDED -> lidar, others -> take-off source): status | on | off")
         self.register_cmd("flowcheck", self.cmd_flowcheck, "No-flight check: flow/rangefinder params, data and EKF state")
@@ -363,6 +363,7 @@ class MAVLinkCLI(BaseNodeCLI):
         return "CAL_FAILED"
 
     HEIGHT_SOURCES = {"lidar": 1, "baro": 2}
+    INFLIGHT_HEIGHTSRC_MODES = {4: "GUIDED", 5: "LOITER"}
 
     def cmd_heightsrc(self, args: List[str]) -> str:
         vs = self.manager.state
@@ -380,8 +381,20 @@ class MAVLinkCLI(BaseNodeCLI):
             self.log("heightsrc: MAVLink is OFFLINE (no Pixhawk heartbeat).", "ERROR")
             return "MAVLINK_OFFLINE"
         if vs.is_armed():
-            self.log("heightsrc refused: vehicle is ARMED. Change it on the ground, disarmed.", "BLOCKED")
-            return "HEIGHTSRC_REFUSED_ARMED"
+            # in flight only over the pad, hovering in LOITER/GUIDED (ArduPilot re-bases its own
+            # height target on the EKF reset; poshold moves its target with it), lidar healthy
+            hb = vs.get_packet("HEARTBEAT") or {}
+            mode = int(hb.get("custom_mode", -1))
+            if mode not in self.INFLIGHT_HEIGHTSRC_MODES:
+                self.log("heightsrc refused: in flight only in LOITER or GUIDED (hovering over the pad).",
+                         "BLOCKED")
+                return "HEIGHTSRC_REFUSED_MODE"
+            ah = getattr(self.manager, "auto_height", None)
+            if name == "lidar" and (ah is None or not ah.lidar_ok()):
+                self.log("heightsrc lidar refused: lidar not OK / out of range right now.", "BLOCKED")
+                return "HEIGHTSRC_REFUSED_LIDAR"
+            self.log(f"heightsrc {name} IN FLIGHT ({self.INFLIGHT_HEIGHTSRC_MODES[mode]}): the EKF height "
+                     f"jumps to the new source; keep the sticks centred.", "WARN")
         want = self.HEIGHT_SOURCES[name]
         seq = self._event_seq()
         if not self.manager.set_ekf_source_set(want):

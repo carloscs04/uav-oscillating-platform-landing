@@ -161,6 +161,19 @@ def test_pos_no_integral_windup_while_far():
     assert s._pos["zi"] == 0.0
 
 
+def test_pos_follows_ekf_height_reset():
+    mav, vis, s = setup(d=-1.0, h=0.40)
+    s.select("pos", 0.40)
+    t = time.monotonic()
+    s.tick(now=t)
+    d0 = mav.pos[-1][2]
+    # heightsrc lidar: EKF z jumps 50 cm (now height above the table), drone did not move
+    mav.state.put("LOCAL_POSITION_NED", {"x": 0, "y": 0, "z": -0.5, "vx": 0, "vy": 0, "vz": 0})
+    vis.ls["t"] = time.monotonic()
+    s.tick(now=t + 0.1)
+    assert abs(mav.pos[-1][2] - (d0 + 0.5)) < 0.01
+
+
 def test_pos_brakes_without_ekf_position():
     mav, vis, s = setup()
     s.select("pos", 0.6)

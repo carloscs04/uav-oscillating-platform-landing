@@ -93,6 +93,7 @@ class SenderParams:
     pos_vz_gain: float = 0.6    # ...and at most this x |height error| (slows near the height:
                                 # 17:17 it overshot 40 cm to 29 cm twice at full 15 cm/s), 1/s
     pos_vz_min: float = 0.02    # but never slower than this, m/s
+    pos_z_reset_m: float = 0.12  # EKF z jump larger than this between packets = height source reset
     pos_z_deadband: float = 0.01  # no height correction inside this band, m
     pos_z_ki: float = 0.3       # integral on the measured-height error (removes the steady offset:
                                 # 2026-11-28 16:41 it sat 8-15 cm under 45 cm for 30 s), 1/s
@@ -386,9 +387,20 @@ class GuidedSender:
         vn, ve = float(lpn.get("vx", 0.0)), float(lpn.get("vy", 0.0))
         yaw = float(att["yaw"])
         if self._pos is None:               # stage start: hold here, heading as it is
-            self._pos = {"n": n, "e": e, "d": d, "yaw": yaw, "stamp": None, "t_d": now, "zi": 0.0}
+            self._pos = {"n": n, "e": e, "d": d, "yaw": yaw, "stamp": None, "t_d": now, "zi": 0.0,
+                         "lpn": (d, float(lpn.get("vz", 0.0)), lpn_t)}
             self._log(f"POSITION HOLD: target here, height {self.pos_h * 100:.0f} cm above the pad", "WARN")
         ps = self._pos
+        # EKF height reset (heightsrc lidar/baro in flight): the EKF z jumps by the difference
+        # between the sources (e.g. the table height). Move the target by the same jump, or the
+        # Pixhawk would fly to the old height in the new frame.
+        pd, pvz, pt_ = ps.get("lpn", (d, 0.0, lpn_t))
+        if lpn_t != pt_:
+            jump = d - (pd + pvz * max(0.0, min(0.5, lpn_t - pt_)))
+            if abs(jump) > p.pos_z_reset_m:
+                ps["d"] += jump
+                self._log(f"POSITION HOLD: EKF height reset {jump * 100:+.0f} cm, target moved with it", "WARN")
+            ps["lpn"] = (d, float(lpn.get("vz", 0.0)), lpn_t)
 
         # xy: the pad, from each new camera frame
         pt = self.vision_state.get_pixel_target() if self.vision_state else {}
