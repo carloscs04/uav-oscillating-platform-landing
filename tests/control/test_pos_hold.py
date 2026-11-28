@@ -140,6 +140,16 @@ def test_pos_height_follows_rising_platform_rate_limited():
     assert abs((d0 - d1) - s.p.pos_vz_max * 0.1) < 1e-6     # at most pos_vz_max
 
 
+def test_pos_no_integral_windup_while_far():
+    mav, vis, s = setup(d=-1.25, h=1.25)
+    s.select("pos", 0.40)
+    t = time.monotonic()
+    for i in range(50):                       # 5 s still 85 cm too high (descending)
+        vis.ls["t"] = time.monotonic()
+        s.tick(now=t + 0.1 * i)
+    assert s._pos["zi"] == 0.0
+
+
 def test_pos_brakes_without_ekf_position():
     mav, vis, s = setup()
     s.select("pos", 0.6)

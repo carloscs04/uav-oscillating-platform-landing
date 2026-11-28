@@ -94,6 +94,8 @@ class SenderParams:
     pos_z_ki: float = 0.3       # integral on the measured-height error (removes the steady offset:
                                 # 2026-11-28 16:41 it sat 8-15 cm under 45 cm for 30 s), 1/s
     pos_z_i_max: float = 0.25   # integral limit, m
+    pos_z_i_band: float = 0.05  # integrate only when this close to the height (16:53: poshold 40
+                                # from 1.25 m wound up during the descent and it sank to 0.20 m), m
     pos_pad_max_age_s: float = 1.0  # pad estimate older than this: keep the last target
     pos_max_offset_m: float = 0.50  # never put the xy target farther than this from the drone, m
     pos_lpn_max_age_s: float = 0.5  # LOCAL_POSITION_NED / ATTITUDE older than this: brake
@@ -411,7 +413,8 @@ class GuidedSender:
         ps["t_d"] = now
         if h is not None and h_t is not None and now - h_t <= self.p.law_max_age_s:
             err = float(h) - self.pos_h      # + = too high -> target further down
-            ps["zi"] = max(-p.pos_z_i_max, min(p.pos_z_i_max, ps["zi"] + p.pos_z_ki * err * dt))
+            if abs(err) < p.pos_z_i_band:
+                ps["zi"] = max(-p.pos_z_i_max, min(p.pos_z_i_max, ps["zi"] + p.pos_z_ki * err * dt))
             want = d + (err if abs(err) > p.pos_z_deadband else 0.0) + ps["zi"]
             step = p.pos_vz_max * dt
             ps["d"] += max(-step, min(step, want - ps["d"]))
