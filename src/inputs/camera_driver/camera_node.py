@@ -474,6 +474,9 @@ class CameraNode:
                 last.get("v_fwd"), last.get("v_right"), last.get("v_down"))
             out["sent_reason"] = last.get("reason")
             out["stage"] = sender.stage or ""
+            out["pos_h"] = round(float(getattr(sender, "pos_h", 0.0) or 0.0), 3)
+            pd = getattr(sender, "pos_down", None)
+            out["pos_down"] = None if pd is None else round(float(pd), 3)
         if hasattr(self.vision_state, "update_landing_shadow"):
             self.vision_state.update_landing_shadow(out)
 

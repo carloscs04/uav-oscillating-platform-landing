@@ -9,76 +9,82 @@ from ground_station.transmiters.main_command_tx import MainCommandTransmitter
 
 
 class ActionsView(tk.LabelFrame):
-    """GUIDED landing. START MISSION runs ALIGN -> 70 cm -> 40 cm -> TOUCHDOWN on its own; STOP
-    keeps the current stage (TOUCHDOWN -> APPROACH 35 cm). ALIGN / APPROACH / TOUCHDOWN also work on their own (in GUIDED). These buttons never
-    change the flight mode: the pilot enters and leaves GUIDED with channel 5."""
+    """Panel flight controls. Mode buttons (GUIDED / LAND / LOITER) only send what the pilot
+    presses; nothing here changes the mode on its own, and the RC mode switch still wins.
+    HOLD = poshold <cm> (GUIDED: centred over the pad at that height above it, follows the table);
+    the arrows change the height (live while HOLD runs). SOFT LAND = poshold down: 3 cm/s
+    relative to the pad down to 20 cm, then it holds there until LAND is pressed.
+    The old Pi stages (landshadow start/arm ...) are still available in the terminal."""
 
     COLOR_IDLE = "#0277bd"     # off but usable (gray looked disabled)
     COLOR_WAITING = "#f9a825"
     COLOR_ACTIVE = "#2e7d32"
-    COLOR_START = "#00695c"
-    COLOR_STOP = "#ef6c00"
-    LEVELS = ("align", "descend", "land")
-    LABELS = {"align": "ALIGN", "descend": "APPROACH", "land": "TOUCHDOWN"}
-    # buttons lit for each stage the Pi reports (TOUCHDOWN aligns too, it does not need APPROACH)
-    ACTIVE_WITH = {"align": ("align",), "descend": ("align", "descend"), "land": ("align", "land")}
-    # pressing an ACTIVE button: ALIGN off = hold, APPROACH off = align only,
-    # TOUCHDOWN off = APPROACH 35 cm (safety: climbs back to 35 cm if it is lower)
-    OFF_TO = {"align": "hold", "descend": "align", "land": "descend"}
+    COLOR_MODE = "#455a64"
+    COLOR_LAND = "#6a1b9a"
+    HOLD_MIN_CM, HOLD_MAX_CM, HOLD_STEP_CM = 30, 150, 5
+    SOFT_FLOOR_CM = 20
 
     def __init__(self, parent, controller=None, **kwargs):
         super().__init__(
-            parent, text=" Landing Controls (GUIDED) ", font=("Helvetica", 10, "bold"),
+            parent, text=" Flight Controls ", font=("Helvetica", 10, "bold"),
             fg=FG_CYAN, bg=BG_CARD, bd=2, relief="groove", pady=8, **kwargs
         )
         self.controller = controller
         self.cmd_tx = getattr(MainCommandTransmitter, "_active_instance", None) or MainCommandTransmitter()
 
         self._live_stage: str = ""
-        self._mission: bool = False
+        self._live_state: str = ""
+        self._hold_cm: int = 60
         self._last_hb_tx: float = 0.0
 
         btn_grid = tk.Frame(self, bg=BG_CARD)
         btn_grid.pack(anchor="w", padx=10)
 
         b_style = {"font": ("Helvetica", 9, "bold"), "bd": 0, "padx": 10, "pady": 6, "cursor": "hand2"}
+        a_style = {"font": ("Helvetica", 9, "bold"), "bd": 0, "padx": 6, "pady": 0, "cursor": "hand2",
+                   "bg": "#37474f", "fg": "white"}
+        col = 0
 
-        self.btn_mission = tk.Button(
-            btn_grid, text="START MISSION", bg=self.COLOR_START, fg="white",
-            command=self.cmd_mission, **b_style
-        )
-        self.btn_mission.grid(row=0, column=0, padx=(0, 5))
+        def put(widget, padx=(0, 5)):
+            nonlocal col
+            widget.grid(row=0, column=col, padx=padx, sticky="ns")
+            col += 1
+            return widget
 
-        self.stage_buttons = {}
-        for col, (stage, label) in enumerate((
-            ("align", "ALIGN"),
-            ("descend", "APPROACH"),
-            ("land", "TOUCHDOWN"),
-        ), start=1):
-            btn = tk.Button(btn_grid, text=label, bg=self.COLOR_IDLE, fg="white",
-                            command=lambda s=stage: self.cmd_stage(s), **b_style)
-            btn.grid(row=0, column=col, padx=5)
-            self.stage_buttons[stage] = btn
+        self.btn_guided = put(tk.Button(btn_grid, text="GUIDED", bg=self.COLOR_MODE, fg="white",
+                                        command=lambda: self.cmd_mode("GUIDED"), **b_style))
 
-        self.btn_abort = tk.Button(
-            btn_grid, text="ABORT", bg="#c62828", fg="white",
-            command=self.cmd_abort, **b_style
-        )
-        self.btn_abort.grid(row=0, column=4, padx=(5, 0))
+        hold = tk.Frame(btn_grid, bg=BG_CARD)
+        self.btn_hold = tk.Button(hold, text=self._hold_text(), bg=self.COLOR_IDLE, fg="white",
+                                  command=self.cmd_hold, **b_style)
+        self.btn_hold.pack(side="left", fill="y")
+        arrows = tk.Frame(hold, bg=BG_CARD)
+        arrows.pack(side="left", fill="y", padx=(2, 0))
+        tk.Button(arrows, text="\u25b2", command=lambda: self.cmd_hold_step(+1), **a_style).pack(fill="both", expand=True)
+        tk.Button(arrows, text="\u25bc", command=lambda: self.cmd_hold_step(-1), **a_style).pack(fill="both", expand=True)
+        put(hold)
 
-        self.btn_calibrate = tk.Button(
-            btn_grid, text="CALIBRATE", bg="#4527a0", fg="white",
-            command=self.cmd_calibrate, **b_style
-        )
-        self.btn_calibrate.grid(row=0, column=5, padx=(5, 0))
+        self.btn_soft = put(tk.Button(btn_grid, text=f"SOFT LAND ({self.SOFT_FLOOR_CM} cm)",
+                                      bg=self.COLOR_IDLE, fg="white", command=self.cmd_soft_land, **b_style))
+        self.btn_land = put(tk.Button(btn_grid, text="LAND", bg=self.COLOR_LAND, fg="white",
+                                      command=self.cmd_land, **b_style))
+        self.btn_loiter = put(tk.Button(btn_grid, text="LOITER", bg=self.COLOR_MODE, fg="white",
+                                        command=lambda: self.cmd_mode("LOITER"), **b_style))
 
-        self.btn_baro = tk.Button(
-            btn_grid, text="BARO FLIGHT", bg="#1565c0", fg="white",
-            command=self.cmd_baro_flight, **b_style
-        )
-        self.btn_baro.grid(row=0, column=6, padx=(5, 0))
+        self.btn_abort = put(tk.Button(btn_grid, text="ABORT", bg="#c62828", fg="white",
+                                       command=self.cmd_abort, **b_style), padx=(15, 5))
+        self.btn_calibrate = put(tk.Button(btn_grid, text="CALIBRATE", bg="#4527a0", fg="white",
+                                           command=self.cmd_calibrate, **b_style))
+        self.btn_baro = put(tk.Button(btn_grid, text="BARO FLIGHT", bg="#1565c0", fg="white",
+                                      command=self.cmd_baro_flight, **b_style))
+
+        self.lbl_status = tk.Label(self, text="", font=("Helvetica", 9), fg="#b0bec5", bg=BG_CARD, anchor="w")
+        self.lbl_status.pack(anchor="w", padx=10, pady=(4, 0))
 
         self._sync_ui_loop()
+
+    def _hold_text(self):
+        return f"HOLD {self._hold_cm} cm"
 
     def _send_silent_heartbeat(self):
         """Sends a 1 Hz silent ping to RPi MasterNode so the 10s disconnect failsafe knows GCS is alive."""
@@ -94,7 +100,7 @@ class ActionsView(tk.LabelFrame):
             self.cmd_tx.send_command("gcs_hb")
 
     def _sync_ui_loop(self):
-        """Polls live telemetry and lights up the stage the Pi really has selected."""
+        """Polls live telemetry and lights HOLD / SOFT LAND from what the Pi really runs."""
         self._send_silent_heartbeat()
 
         rx = getattr(MasterReceiver, "_active_instance", None)
@@ -119,18 +125,27 @@ class ActionsView(tk.LabelFrame):
         vis_rx = getattr(VisionReceiver, "_active_instance", None)
         shadow = (vis_rx.get_packet("landing_shadow", {}) or {}) if (vis_rx and online) else {}
         state, _, stage = str(shadow.get("mode", "SHADOW")).partition("-")
-        self._live_stage = stage
-        self._mission = bool(shadow.get("mission"))
-        self.btn_mission.config(
-            text="STOP MISSION" if self._mission else "START MISSION",
-            bg=self.COLOR_STOP if self._mission else self.COLOR_START,
-        )
-        on = self.ACTIVE_WITH.get(stage, ())       # APPROACH and TOUCHDOWN also light ALIGN
-        for name in self.LEVELS:
-            active = name in on
-            color = (self.COLOR_ACTIVE if state == "ACTIVE" else self.COLOR_WAITING) if active else self.COLOR_IDLE
-            label = self.LABELS[name]
-            self.stage_buttons[name].config(bg=color, text=f"STOP {label}" if active else label)
+        self._live_state, self._live_stage = state, stage
+        pos_on = stage == "pos"
+        live_color = self.COLOR_ACTIVE if state == "ACTIVE" else self.COLOR_WAITING
+        down = shadow.get("pos_down") if pos_on else None
+        self.btn_hold.config(text=self._hold_text(),
+                             bg=live_color if (pos_on and down is None) else self.COLOR_IDLE)
+        self.btn_soft.config(bg=live_color if down is not None else self.COLOR_IDLE)
+        if pos_on:
+            ph = shadow.get("pos_h")
+            h = shadow.get("h_m") if shadow.get("h_m") is not None else shadow.get("h")
+            txt = f"HOLD {'ON' if state == 'ACTIVE' else 'waiting for GUIDED'}: target "
+            txt += f"{ph * 100:.0f} cm" if isinstance(ph, (int, float)) else "--"
+            if isinstance(h, (int, float)):
+                txt += f", now {h * 100:.0f} cm"
+            if down is not None:
+                txt += f" | SOFT LAND to {down * 100:.0f} cm"
+                if isinstance(ph, (int, float)) and ph <= down + 0.005:
+                    txt += ": at the bottom, press LAND"
+            self.lbl_status.config(text=txt)
+        else:
+            self.lbl_status.config(text="HOLD off" if online else "Pi offline")
 
         self.after(200, self._sync_ui_loop)
 
@@ -148,17 +163,32 @@ class ActionsView(tk.LabelFrame):
                 self.controller._emit_log("[ERROR] RPi MasterNode OFFLINE. Command not sent.")
         return sent
 
-    def cmd_mission(self):
-        if self._mission:
-            self._dispatch_to_master("landshadow stop", "[TX] STOP MISSION: keeps the current stage (TOUCHDOWN -> APPROACH 35 cm).")
-        else:
-            self._dispatch_to_master("landshadow start", "[TX] START MISSION: align -> approach 70 -> 40 -> touchdown.")
+    def cmd_mode(self, mode: str):
+        """Only when the pilot presses it. The RC mode switch still wins when it is moved."""
+        self._dispatch_to_master(f"mode {mode}", f"[TX] mode {mode} (pressed by the pilot).")
 
-    def cmd_stage(self, name: str):
-        """On/off. The Pi refuses (and says why in the log) unless armed, flying and in GUIDED."""
-        active = name in self.ACTIVE_WITH.get(self._live_stage, ())
-        target = self.OFF_TO[name] if active else name
-        self._dispatch_to_master(f"landshadow arm {target}", f"[TX] {self.LABELS[name]} {'OFF' if active else 'ON'} -> {target}.")
+    def cmd_hold(self):
+        if self._live_stage == "pos":
+            self._dispatch_to_master("poshold off", "[TX] HOLD OFF: zero velocity; leave GUIDED (LOITER) to fly by hand.")
+        else:
+            self._dispatch_to_master(f"poshold {self._hold_cm}", f"[TX] HOLD {self._hold_cm} cm over the pad (needs GUIDED).")
+
+    def cmd_hold_step(self, sign: int):
+        self._hold_cm = max(self.HOLD_MIN_CM, min(self.HOLD_MAX_CM, self._hold_cm + sign * self.HOLD_STEP_CM))
+        self.btn_hold.config(text=self._hold_text())
+        if self._live_stage == "pos":          # running: change the height now (stops SOFT LAND)
+            self._dispatch_to_master(f"poshold {self._hold_cm}", f"[TX] HOLD height -> {self._hold_cm} cm.")
+
+    def cmd_soft_land(self):
+        if self._live_stage != "pos":
+            if self.controller and hasattr(self.controller, "_emit_log"):
+                self.controller._emit_log("[BLOCKED] SOFT LAND needs HOLD running first (GUIDED, then HOLD).")
+            return
+        self._dispatch_to_master(f"poshold down {self.SOFT_FLOOR_CM}",
+                                 f"[TX] SOFT LAND: 3 cm/s over the pad down to {self.SOFT_FLOOR_CM} cm, then press LAND.")
+
+    def cmd_land(self):
+        self._dispatch_to_master("land", "[TX] LAND (PLND) pressed by the pilot.")
 
     def cmd_calibrate(self):
         """Gyro, level and baro in that order, on the Pi (each waits for the Pixhawk ACK)."""
