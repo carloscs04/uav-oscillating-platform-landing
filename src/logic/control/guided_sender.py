@@ -52,6 +52,7 @@ from src.logic.control.pad_locator import PadLocator
 GUIDED = 4                      # ArduCopter custom_mode
 STAGES = ("align", "descend", "land", "stop", "pos")
 POS_H_MIN_M, POS_H_MAX_M = 0.30, 1.50
+POS_DOWN_MIN_M = 0.15                   # soft descent never goes below this (camera still sees the pad)
 APPROACH_MIN_M, APPROACH_MAX_M = 0.35, 1.0
 STAGE_ALIASES = {"acercar": "descend", "approach": "descend", "touchdown": "land", "hold": "stop",
                  "poshold": "pos", "position": "pos"}
@@ -93,6 +94,10 @@ class SenderParams:
     pos_vz_gain: float = 0.6    # ...and at most this x |height error| (slows near the height:
                                 # 17:17 it overshot 40 cm to 29 cm twice at full 15 cm/s), 1/s
     pos_vz_min: float = 0.02    # but never slower than this, m/s
+    pos_down_rate: float = 0.03  # soft descent: the height above the PAD drops this fast, m/s
+                                # (relative to the pad: a rising table is followed, never hit)
+    pos_down_floor: float = 0.20  # ...down to this, then holds there until the pilot sends land, m
+    pos_down_err: float = 0.05  # ...and descends only while the pad xy error is below this, m
     pos_ff_gain: float = 0.8    # platform vertical speed feed-forward: the target also moves at
                                 # this x the estimated platform speed (a table rising at 8 cm/s
                                 # left the P-only target ~13 cm behind), 0 = off
@@ -138,6 +143,7 @@ class GuidedSender:
                      "reason": "disarmed", "t": None}
         self.sent_count = 0
         self.pos_h = self.p.pos_h       # POSITION HOLD height above the pad, m
+        self.pos_down = None            # soft descent floor (m) while it runs, else None
         self._pos = None                # POSITION HOLD state: target n/e/d, yaw, last frame stamp
         self.pad_locator = PadLocator()
         self.on_activate = None         # called when GUIDED starts (resets the law: its timers
@@ -238,12 +244,24 @@ class GuidedSender:
             if not POS_H_MIN_M <= target <= POS_H_MAX_M:
                 return False, f"hold height must be {POS_H_MIN_M:.2f}-{POS_H_MAX_M:.2f} m"
             self.pos_h = target
+            self.pos_down = None            # a height typed by hand stops the soft descent
             if self.stage == "pos":         # only the height changes: keep target and filter
                 return True, f"pos: height {target * 100:.0f} cm"
             self._pos = None
             self.pad_locator.reset()
         self._cancel_auto()
         return self.arm(stage)
+
+    def pos_descend(self, floor=None):
+        """Soft descent inside POSITION HOLD: the height above the pad drops pos_down_rate down
+        to floor and stays there. Never changes the flight mode: the pilot sends land."""
+        if self.stage != "pos":
+            return False, "POSHOLD is not running"
+        floor = self.p.pos_down_floor if floor is None else float(floor)
+        if not POS_DOWN_MIN_M <= floor <= self.pos_h:
+            return False, f"floor must be {POS_DOWN_MIN_M * 100:.0f}-{self.pos_h * 100:.0f} cm"
+        self.pos_down, self._pos_down_note = floor, None
+        return True, f"down {self.p.pos_down_rate * 100:.0f} cm/s to {floor * 100:.0f} cm"
 
     def disarm(self, reason="pilot"):
         with self._lock:
@@ -435,8 +453,22 @@ class GuidedSender:
         dt = max(0.0, min(0.5, now - ps["t_d"]))
         ps["t_d"] = now
         if h is not None and h_t is not None and now - h_t <= self.p.law_max_age_s:
+            if self.pos_down is not None:    # soft descent: lower the height above the pad
+                exy = ls.get("err_m")
+                if self.pos_h <= self.pos_down + 1e-6:
+                    note = f"at {self.pos_down * 100:.0f} cm: holding, send land when ready"
+                elif exy is None or float(exy) > p.pos_down_err:
+                    note = f"pad error {'--' if exy is None else f'{float(exy) * 100:.0f}'} cm: holding height"
+                else:
+                    self.pos_h = max(self.pos_down, self.pos_h - p.pos_down_rate * dt)
+                    note = "descending"
+                if note != getattr(self, "_pos_down_note", None):
+                    self._pos_down_note = note
+                    if note != "descending":
+                        self._log(f"SOFT DESCENT: {note}", "OK" if note.startswith("at ") else "WARN")
             err = float(h) - self.pos_h      # + = too high -> target further down
-            if abs(err) < p.pos_z_i_band:
+            descending = self.pos_down is not None and self.pos_h > self.pos_down + 1e-6
+            if abs(err) < p.pos_z_i_band and not descending:
                 ps["zi"] = max(-p.pos_z_i_max, min(p.pos_z_i_max, ps["zi"] + p.pos_z_ki * err * dt))
             # platform vertical speed (up +): its EKF altitude is -d - h, per new camera height
             if h_t != ps.get("h_t"):
@@ -466,7 +498,10 @@ class GuidedSender:
                          "reason": (f"pos: target n={ps['n']:+.2f} e={ps['e']:+.2f} d={ps['d']:+.2f}"
                                     f" ({'pad' if pad_ok else 'no pad: last target'})"
                                     f" h={'--' if h is None else f'{float(h):.2f}'}/{self.pos_h:.2f}"
-                                    f" plat {ps.get('vp', 0.0) * 100:+.0f} cm/s"),
+                                    f" plat {ps.get('vp', 0.0) * 100:+.0f} cm/s"
+                                    + ("" if self.pos_down is None else
+                                       f" | soft descent to {self.pos_down * 100:.0f} cm:"
+                                       f" {getattr(self, '_pos_down_note', None) or 'starting'}")),
                          "t": now, "target_ned": (ps["n"], ps["e"], ps["d"]), "pad_ok": pad_ok}
         return ps["n"], ps["e"], ps["d"]
 

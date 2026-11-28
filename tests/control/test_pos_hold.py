@@ -213,6 +213,35 @@ def test_pos_feedforward_quiet_when_still():
     assert max(abs(e) for e in errs) < 0.02 and abs(s._pos.get("vp", 0.0)) < s.p.pos_ff_dead
 
 
+def test_pos_soft_descent_to_floor_relative_to_rising_table():
+    mav, vis, s = setup(d=-1.0, h=0.60)
+    s.p.pos_lpn_max_age_s = 1e12
+    s.select("pos", 0.60)
+    s.tick(now=time.monotonic())
+    ok, _ = s.pos_descend(0.20)
+    assert ok
+    vis.ls["err_m"] = 0.01
+    errs = _sim_platform(s, mav, vis, 0.05, secs=20.0)   # table rising 5 cm/s the whole time
+    assert abs(s.pos_h - 0.20) < 1e-6                     # reached the floor above the pad
+    assert abs(vis.ls["h_m"] - 0.20) < 0.04               # and the drone really sits there
+    assert min(errs) > -0.05                              # never more than 5 cm below the wanted height
+
+
+def test_pos_soft_descent_waits_for_centre():
+    mav, vis, s = setup(d=-1.0, h=0.60)
+    s.select("pos", 0.60)
+    s.tick(now=time.monotonic())
+    s.pos_descend()
+    vis.ls["err_m"] = 0.12                                # off the pad: no descent
+    t = time.monotonic()
+    for i in range(20):
+        vis.ls["t"] = time.monotonic()
+        s.tick(now=t + 0.1 * (i + 1))
+    assert s.pos_h == 0.60
+    s.select("pos", 0.50)                                 # typed height cancels it
+    assert s.pos_down is None
+
+
 def test_pos_brakes_without_ekf_position():
     mav, vis, s = setup()
     s.select("pos", 0.6)
