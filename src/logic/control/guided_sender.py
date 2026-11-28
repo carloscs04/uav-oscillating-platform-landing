@@ -91,6 +91,9 @@ class SenderParams:
     pos_h: float = 0.60         # default height above the pad, m
     pos_vz_max: float = 0.15    # the height target moves at most this fast, m/s
     pos_z_deadband: float = 0.01  # no height correction inside this band, m
+    pos_z_ki: float = 0.3       # integral on the measured-height error (removes the steady offset:
+                                # 2026-11-28 16:41 it sat 8-15 cm under 45 cm for 30 s), 1/s
+    pos_z_i_max: float = 0.25   # integral limit, m
     pos_pad_max_age_s: float = 1.0  # pad estimate older than this: keep the last target
     pos_max_offset_m: float = 0.50  # never put the xy target farther than this from the drone, m
     pos_lpn_max_age_s: float = 0.5  # LOCAL_POSITION_NED / ATTITUDE older than this: brake
@@ -378,7 +381,7 @@ class GuidedSender:
         vn, ve = float(lpn.get("vx", 0.0)), float(lpn.get("vy", 0.0))
         yaw = float(att["yaw"])
         if self._pos is None:               # stage start: hold here, heading as it is
-            self._pos = {"n": n, "e": e, "d": d, "yaw": yaw, "stamp": None, "t_d": now}
+            self._pos = {"n": n, "e": e, "d": d, "yaw": yaw, "stamp": None, "t_d": now, "zi": 0.0}
             self._log(f"POSITION HOLD: target here, height {self.pos_h * 100:.0f} cm above the pad", "WARN")
         ps = self._pos
 
@@ -408,9 +411,10 @@ class GuidedSender:
         ps["t_d"] = now
         if h is not None and h_t is not None and now - h_t <= self.p.law_max_age_s:
             err = float(h) - self.pos_h      # + = too high -> target further down
-            if abs(err) > p.pos_z_deadband:
-                step = p.pos_vz_max * dt
-                ps["d"] += max(-step, min(step, d + err - ps["d"]))
+            ps["zi"] = max(-p.pos_z_i_max, min(p.pos_z_i_max, ps["zi"] + p.pos_z_ki * err * dt))
+            want = d + (err if abs(err) > p.pos_z_deadband else 0.0) + ps["zi"]
+            step = p.pos_vz_max * dt
+            ps["d"] += max(-step, min(step, want - ps["d"]))
         self.mav.send_position_local(ps["n"], ps["e"], ps["d"], ps["yaw"])
         with self._lock:
             self.sent_count += 1

@@ -1,4 +1,4 @@
-"""Precision-landing log: only ARMED + LAND, duplicates skipped, summary written.
+"""Precision-landing log: only ARMED + LAND/GUIDED/LOITER, duplicates skipped, summary written.
 Run: PYTHONPATH=. python3 tests/vision/test_plnd_logger.py"""
 import csv
 import glob
@@ -7,12 +7,12 @@ import tempfile
 
 from ground_station.utils.plnd_logger import PrecLandLogger
 
-LOITER, LAND = 5, 9
+STABILIZE, LAND = 0, 9
 
 
 def run():
     tmp = tempfile.mkdtemp()
-    state = {"v": (True, LOITER)}
+    state = {"v": (True, STABILIZE)}
     fc = {"h": 1.2}
     sess = os.path.join(tmp, "2026-01-01", "10-00-00_falcon")
     log = PrecLandLogger(base_dir=tmp, mode_source=lambda: state["v"],
@@ -29,7 +29,7 @@ def run():
                                   "lt_x": e, "lt_y": 0.01, "lt_z": h}}
             log.process_packets(p, fresh={"pixel_target"}, now=t)
 
-    feed(1.2, 0.05, n=5)                                  # LOITER: nothing
+    feed(1.2, 0.05, n=5)                                  # STABILIZE: nothing
     assert glob.glob(os.path.join(tmp, "**", "*.csv"), recursive=True) == []
     state["v"] = (True, LAND)
     feed(1.2, 0.06, n=60)                                 # holding while centring
