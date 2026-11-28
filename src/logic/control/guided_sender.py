@@ -93,6 +93,13 @@ class SenderParams:
     pos_vz_gain: float = 0.6    # ...and at most this x |height error| (slows near the height:
                                 # 17:17 it overshot 40 cm to 29 cm twice at full 15 cm/s), 1/s
     pos_vz_min: float = 0.02    # but never slower than this, m/s
+    pos_ff_gain: float = 0.8    # platform vertical speed feed-forward: the target also moves at
+                                # this x the estimated platform speed (a table rising at 8 cm/s
+                                # left the P-only target ~13 cm behind), 0 = off
+    pos_ff_tau_s: float = 0.8   # low-pass on that speed estimate, s
+    pos_ff_max: float = 0.12    # feed-forward limit, m/s
+    pos_ff_step: float = 0.5    # faster than this between camera frames = a jump, ignored, m/s
+    pos_ff_dead: float = 0.02   # below this the platform is taken as still (baro noise), m/s
     pos_z_reset_m: float = 0.12  # EKF z jump larger than this between packets = height source reset
     pos_z_deadband: float = 0.01  # no height correction inside this band, m
     pos_z_ki: float = 0.3       # integral on the measured-height error (removes the steady offset:
@@ -399,6 +406,7 @@ class GuidedSender:
             jump = d - (pd + pvz * max(0.0, min(0.5, lpn_t - pt_)))
             if abs(jump) > p.pos_z_reset_m:
                 ps["d"] += jump
+                ps["palt"] = None           # the platform-speed estimate would see the jump
                 self._log(f"POSITION HOLD: EKF height reset {jump * 100:+.0f} cm, target moved with it", "WARN")
             ps["lpn"] = (d, float(lpn.get("vz", 0.0)), lpn_t)
 
@@ -430,17 +438,35 @@ class GuidedSender:
             err = float(h) - self.pos_h      # + = too high -> target further down
             if abs(err) < p.pos_z_i_band:
                 ps["zi"] = max(-p.pos_z_i_max, min(p.pos_z_i_max, ps["zi"] + p.pos_z_ki * err * dt))
+            # platform vertical speed (up +): its EKF altitude is -d - h, per new camera height
+            if h_t != ps.get("h_t"):
+                alt, prev = -d - float(h), ps.get("palt")
+                if prev is not None and 0.0 < h_t - prev[1] <= 0.5:
+                    raw = (alt - prev[0]) / (h_t - prev[1])
+                    if abs(raw) > p.pos_ff_step:  # a jump (marker swap, EKF settling), not a table
+                        raw = ps.get("vp", 0.0)
+                    a = (h_t - prev[1]) / (p.pos_ff_tau_s + (h_t - prev[1]))
+                    ps["vp"] = ps.get("vp", 0.0) + a * (raw - ps.get("vp", 0.0))
+                elif prev is None or h_t - prev[1] > 0.5:
+                    ps["vp"] = 0.0
+                ps["palt"], ps["h_t"] = (alt, h_t), h_t
+            vp = ps.get("vp", 0.0)
+            ff = 0.0 if abs(vp) < p.pos_ff_dead else max(-p.pos_ff_max, min(p.pos_ff_max, p.pos_ff_gain * vp))
+            ps["d"] -= ff * dt                # platform rising -> target up with it
             want = d + (err if abs(err) > p.pos_z_deadband else 0.0) + ps["zi"]
             vz = min(p.pos_vz_max, max(p.pos_vz_min, p.pos_vz_gain * abs(err)))
             step = vz * dt
             ps["d"] += max(-step, min(step, want - ps["d"]))
+        else:
+            ps["palt"], ps["vp"] = None, 0.0  # marker lost: no feed-forward on old data
         self.mav.send_position_local(ps["n"], ps["e"], ps["d"], ps["yaw"])
         with self._lock:
             self.sent_count += 1
             self.last = {"sent": True, "v_fwd": 0.0, "v_right": 0.0, "v_down": 0.0,
                          "reason": (f"pos: target n={ps['n']:+.2f} e={ps['e']:+.2f} d={ps['d']:+.2f}"
                                     f" ({'pad' if pad_ok else 'no pad: last target'})"
-                                    f" h={'--' if h is None else f'{float(h):.2f}'}/{self.pos_h:.2f}"),
+                                    f" h={'--' if h is None else f'{float(h):.2f}'}/{self.pos_h:.2f}"
+                                    f" plat {ps.get('vp', 0.0) * 100:+.0f} cm/s"),
                          "t": now, "target_ned": (ps["n"], ps["e"], ps["d"]), "pad_ok": pad_ok}
         return ps["n"], ps["e"], ps["d"]
 

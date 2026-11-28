@@ -174,6 +174,45 @@ def test_pos_follows_ekf_height_reset():
     assert abs(mav.pos[-1][2] - (d0 + 0.5)) < 0.01
 
 
+def _sim_platform(s, mav, vis, v_plat, secs=10.0, dt=0.05, tau=0.5):
+    """Drone follows the target down-position with a first-order lag; platform moves v_plat up."""
+    d, plat, t0 = -1.0, 0.40, time.monotonic()
+    errs = []
+    for i in range(int(secs / dt)):
+        now = t0 + i * dt
+        plat_i = plat + v_plat * i * dt                 # platform top altitude (EKF frame)
+        tgt = mav.pos[-1][2] if mav.pos else d
+        vz = (tgt - d) / tau
+        d += vz * dt
+        mav.state.put("LOCAL_POSITION_NED", {"x": 0, "y": 0, "z": d, "vx": 0, "vy": 0, "vz": vz})
+        mav.state.pk["LOCAL_POSITION_NED"] = (mav.state.pk["LOCAL_POSITION_NED"][0], 1000.0 + i * dt)
+        vis.ls["h_m"], vis.ls["t"] = (-d) - plat_i, now
+        s.tick(now=now)
+        errs.append(vis.ls["h_m"] - s.pos_h)
+    return errs
+
+
+def test_pos_feedforward_follows_platform_8cms():
+    mav, vis, s = setup(d=-1.0, h=0.60)
+    s.p.pos_lpn_max_age_s = 1e12                       # sim timestamps
+    s.select("pos", 0.60)
+    errs = _sim_platform(s, mav, vis, 0.08)
+    lag = max(abs(e) for e in errs[-60:])             # last 3 s
+    s2 = setup(d=-1.0, h=0.60)
+    s2[2].p.pos_lpn_max_age_s, s2[2].p.pos_ff_gain = 1e9, 0.0
+    s2[2].select("pos", 0.60)
+    lag_p = max(abs(e) for e in _sim_platform(s2[2], s2[0], s2[1], 0.08)[-60:])
+    assert lag < 0.06 and lag < lag_p * 0.6, (lag, lag_p)
+
+
+def test_pos_feedforward_quiet_when_still():
+    mav, vis, s = setup(d=-1.0, h=0.60)
+    s.p.pos_lpn_max_age_s = 1e12
+    s.select("pos", 0.60)
+    errs = _sim_platform(s, mav, vis, 0.0)
+    assert max(abs(e) for e in errs) < 0.02 and abs(s._pos.get("vp", 0.0)) < s.p.pos_ff_dead
+
+
 def test_pos_brakes_without_ekf_position():
     mav, vis, s = setup()
     s.select("pos", 0.6)
