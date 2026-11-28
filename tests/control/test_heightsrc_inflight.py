@@ -53,19 +53,19 @@ def cli(mgr):
     return c
 
 
-def test_inflight_guided_lidar_ok():
+def test_inflight_lidar_refused():
     m = Mgr(VS(True, 4))
+    assert cli(m).cmd_heightsrc(["lidar"]) == "HEIGHTSRC_REFUSED_ARMED" and not m.sent
+
+
+def test_ground_lidar_ok():
+    m = Mgr(VS(False, 0))
     assert cli(m).cmd_heightsrc(["lidar"]) == "HEIGHTSRC_LIDAR" and m.sent == [1]
 
 
-def test_inflight_althold_refused():
+def test_inflight_baro_althold_refused():
     m = Mgr(VS(True, 2))
-    assert cli(m).cmd_heightsrc(["lidar"]) == "HEIGHTSRC_REFUSED_MODE" and not m.sent
-
-
-def test_inflight_bad_lidar_refused():
-    m = Mgr(VS(True, 5), lidar=False)
-    assert cli(m).cmd_heightsrc(["lidar"]) == "HEIGHTSRC_REFUSED_LIDAR" and not m.sent
+    assert cli(m).cmd_heightsrc(["baro"]) == "HEIGHTSRC_REFUSED_MODE" and not m.sent
 
 
 def test_inflight_back_to_baro_ok():
