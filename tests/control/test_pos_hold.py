@@ -133,11 +133,22 @@ def test_pos_height_follows_rising_platform_rate_limited():
     t = time.monotonic()
     s.tick(now=t)
     d0 = mav.pos[-1][2]
-    vis.ls["h_m"], vis.ls["t"] = 0.40, time.monotonic()   # platform rose 20 cm: too close
+    vis.ls["h_m"], vis.ls["t"] = 0.20, time.monotonic()   # platform rose 40 cm: too close
     s.tick(now=t + 0.1)
     d1 = mav.pos[-1][2]
     assert d1 < d0                                          # target moves UP (more negative down)
     assert abs((d0 - d1) - s.p.pos_vz_max * 0.1) < 1e-6     # at most pos_vz_max
+
+
+def test_pos_height_slows_near_target():
+    mav, vis, s = setup(d=-1.0, h=0.45)
+    s.select("pos", 0.40)
+    t = time.monotonic()
+    s.tick(now=t)
+    d0 = mav.pos[-1][2]
+    s.tick(now=t + 0.1)
+    step = mav.pos[-1][2] - d0                           # 5 cm high -> 0.6*0.05 = 3 cm/s
+    assert 0 < step < s.p.pos_vz_max * 0.1 * 0.5
 
 
 def test_pos_no_integral_windup_while_far():

@@ -90,6 +90,9 @@ class SenderParams:
     # POSITION HOLD stage (pos): Pi position targets, Pixhawk position loop
     pos_h: float = 0.60         # default height above the pad, m
     pos_vz_max: float = 0.15    # the height target moves at most this fast, m/s
+    pos_vz_gain: float = 0.6    # ...and at most this x |height error| (slows near the height:
+                                # 17:17 it overshot 40 cm to 29 cm twice at full 15 cm/s), 1/s
+    pos_vz_min: float = 0.02    # but never slower than this, m/s
     pos_z_deadband: float = 0.01  # no height correction inside this band, m
     pos_z_ki: float = 0.3       # integral on the measured-height error (removes the steady offset:
                                 # 2026-11-28 16:41 it sat 8-15 cm under 45 cm for 30 s), 1/s
@@ -416,7 +419,8 @@ class GuidedSender:
             if abs(err) < p.pos_z_i_band:
                 ps["zi"] = max(-p.pos_z_i_max, min(p.pos_z_i_max, ps["zi"] + p.pos_z_ki * err * dt))
             want = d + (err if abs(err) > p.pos_z_deadband else 0.0) + ps["zi"]
-            step = p.pos_vz_max * dt
+            vz = min(p.pos_vz_max, max(p.pos_vz_min, p.pos_vz_gain * abs(err)))
+            step = vz * dt
             ps["d"] += max(-step, min(step, want - ps["d"]))
         self.mav.send_position_local(ps["n"], ps["e"], ps["d"], ps["yaw"])
         with self._lock:
