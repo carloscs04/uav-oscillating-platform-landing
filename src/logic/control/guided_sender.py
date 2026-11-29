@@ -96,8 +96,14 @@ class SenderParams:
     pos_vz_min: float = 0.02    # but never slower than this, m/s
     pos_down_rate: float = 0.03  # soft descent: the height above the PAD drops this fast, m/s
                                 # (relative to the pad: a rising table is followed, never hit)
-    pos_down_floor: float = 0.20  # ...down to this, then holds there until the pilot sends land, m
+    pos_down_floor: float = 0.30  # ...down to this, then holds there until the pilot sends land, m
+                                # (20 until 17:58: the pad got lost at 0.37 m; LAND+PLND does the rest)
     pos_down_err: float = 0.05  # ...and descends only while the pad xy error is below this, m
+    pos_lost_s: float = 0.3     # pad not seen this long (after it was seen): lost
+    pos_lost_climb: float = 0.05  # ...then climb this fast in the EKF frame to see it again, m/s
+    pos_lost_climb_max: float = 0.25  # ...at most this above where it was lost, m. No lidar height
+                                # meanwhile: 17:58 the pad was lost 9 s at 0.37 m, the drone drifted
+                                # off it, z kept following the lidar and it sank to 0.20 m
     pos_ff_gain: float = 0.8    # platform vertical speed feed-forward: the target also moves at
                                 # this x the estimated platform speed (a table rising at 8 cm/s
                                 # left the P-only target ~13 cm behind), 0 = off
@@ -433,7 +439,7 @@ class GuidedSender:
         stamp = pt.get("stamp")
         if (pt.get("detected") and pt.get("follow") and pt.get("pad_fwd_m") is not None
                 and stamp is not None and stamp != ps["stamp"]):
-            ps["stamp"] = stamp
+            ps["stamp"], ps["seen_t"] = stamp, now
             frame_mono = stamp + float(pt.get("age_s") or 0.0) - float(pt.get("frame_age_s") or 0.0)
             frame_wall = wall - (time.monotonic() - frame_mono)
             self.pad_locator.update(float(pt["pad_fwd_m"]), float(pt["pad_right_m"]), yaw,
@@ -452,7 +458,21 @@ class GuidedSender:
         h, h_t = ls.get("h_m"), ls.get("t")
         dt = max(0.0, min(0.5, now - ps["t_d"]))
         ps["t_d"] = now
-        if h is not None and h_t is not None and now - h_t <= self.p.law_max_age_s:
+        lost = ps.get("seen_t") is not None and now - ps["seen_t"] > p.pos_lost_s
+        if lost:                             # pad lost: hold xy, climb a little, ignore the lidar
+            if ps.get("lost_d") is None:
+                ps["lost_d"] = ps["d"]
+                self._log(f"POSITION HOLD: pad lost, climbing up to {p.pos_lost_climb_max * 100:.0f} cm "
+                          f"to see it again (soft descent paused)", "WARN")
+            ps["d"] = max(ps["lost_d"] - p.pos_lost_climb_max, ps["d"] - p.pos_lost_climb * dt)
+            ps["palt"], ps["vp"] = None, 0.0
+        elif ps.get("lost_d") is not None:
+            ps["lost_d"] = None
+            self._log("POSITION HOLD: pad seen again", "OK")
+        unseen = ps.get("seen_t") is not None and not (pt.get("detected") and pt.get("follow"))
+        if lost or unseen:                  # no marker in this frame: the lidar may see past the table
+            pass
+        elif h is not None and h_t is not None and now - h_t <= self.p.law_max_age_s:
             if self.pos_down is not None:    # soft descent: lower the height above the pad
                 exy = ls.get("err_m")
                 if self.pos_h <= self.pos_down + 1e-6:
@@ -490,13 +510,13 @@ class GuidedSender:
             step = vz * dt
             ps["d"] += max(-step, min(step, want - ps["d"]))
         else:
-            ps["palt"], ps["vp"] = None, 0.0  # marker lost: no feed-forward on old data
+            ps["palt"], ps["vp"] = None, 0.0  # no height: no feed-forward on old data
         self.mav.send_position_local(ps["n"], ps["e"], ps["d"], ps["yaw"])
         with self._lock:
             self.sent_count += 1
             self.last = {"sent": True, "v_fwd": 0.0, "v_right": 0.0, "v_down": 0.0,
                          "reason": (f"pos: target n={ps['n']:+.2f} e={ps['e']:+.2f} d={ps['d']:+.2f}"
-                                    f" ({'pad' if pad_ok else 'no pad: last target'})"
+                                    f" ({'pad' if pad_ok and not lost else 'PAD LOST: climbing' if lost else 'no pad: last target'})"
                                     f" h={'--' if h is None else f'{float(h):.2f}'}/{self.pos_h:.2f}"
                                     f" plat {ps.get('vp', 0.0) * 100:+.0f} cm/s"
                                     + ("" if self.pos_down is None else

@@ -242,6 +242,25 @@ def test_pos_soft_descent_waits_for_centre():
     assert s.pos_down is None
 
 
+def test_pos_pad_lost_climbs_and_ignores_lidar():
+    mav, vis, s = setup(d=-0.5, h=0.40)
+    s.select("pos", 0.40)
+    t = time.monotonic()
+    see_pad(vis, 0.0, 0.0, stamp=1.0)
+    s.tick(now=t)
+    d_lost = mav.pos[-1][2]
+    vis.pt["detected"] = False                       # pad gone; lidar now sees the floor (1.2 m)
+    for i in range(1, 100):                          # 10 s
+        vis.ls["h_m"], vis.ls["t"] = 1.2, time.monotonic()
+        s.tick(now=t + 0.1 * i)
+    d_end = mav.pos[-1][2]
+    assert abs((d_lost - d_end) - s.p.pos_lost_climb_max) < 1e-6   # climbed 25 cm, not down
+    see_pad(vis, 0.0, 0.0, stamp=2.0)
+    vis.ls["h_m"] = 0.65
+    s.tick(now=t + 10.1)
+    assert s._pos["lost_d"] is None
+
+
 def test_pos_brakes_without_ekf_position():
     mav, vis, s = setup()
     s.select("pos", 0.6)

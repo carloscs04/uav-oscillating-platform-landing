@@ -13,7 +13,7 @@ class ActionsView(tk.LabelFrame):
     presses; nothing here changes the mode on its own, and the RC mode switch still wins.
     HOLD = poshold <cm> (GUIDED: centred over the pad at that height above it, follows the table);
     the arrows change the height (live while HOLD runs). SOFT LAND = poshold down: 3 cm/s
-    relative to the pad down to 20 cm, then it holds there until LAND is pressed.
+    relative to the pad down to 30 cm, then it holds there until LAND is pressed.
     The old Pi stages (landshadow start/arm ...) are still available in the terminal."""
 
     COLOR_IDLE = "#0277bd"     # off but usable (gray looked disabled)
@@ -22,7 +22,7 @@ class ActionsView(tk.LabelFrame):
     COLOR_MODE = "#455a64"
     COLOR_LAND = "#6a1b9a"
     HOLD_MIN_CM, HOLD_MAX_CM, HOLD_STEP_CM = 30, 150, 5
-    SOFT_FLOOR_CM = 20
+    SOFT_FLOOR_CM = 30         # 20 until 17:58 (pad lost at 0.37 m); LAND+PLND does the last 30 cm
 
     def __init__(self, parent, controller=None, **kwargs):
         super().__init__(
