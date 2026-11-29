@@ -16,6 +16,7 @@ class DistanceState:
         self.min_distance_m: float = 0.2
         self.max_distance_m: float = 4.0
         self.sensor_status: str = "OK"
+        self.stamp: Optional[float] = None   # time.monotonic() of the last reading
         # Spike gate (src/logic/control/lidar_gate.py): distance_m is the GATED height that
         # the Pixhawk, the camera and the landing law use; raw_distance_m is the sensor.
         self.raw_distance_m: float = 0.0
@@ -49,6 +50,7 @@ class DistanceState:
             active = self._active_fn is None or bool(self._safe(self._active_fn))
         with self._lock:
             self.raw_distance_m = round(dist_m, 3)
+            self.stamp = time.monotonic()
             if status != "OK":
                 self.distance_m, self.sensor_status = round(dist_m, 3), status
                 return

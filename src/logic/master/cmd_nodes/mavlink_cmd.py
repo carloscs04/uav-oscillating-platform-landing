@@ -125,6 +125,7 @@ class MAVLinkCLI(BaseNodeCLI):
         self.register_cmd("force_arm", self.cmd_force_arm, "Force arm Pixhawk (bypasses pre-arm checks)", aliases=["farm", "debug_force_arm"])
         self.register_cmd("disarm", self.cmd_disarm, "Standard Pixhawk disarming")
         self.register_cmd("force_disarm", self.cmd_force_disarm, "Force disarm Pixhawk immediately", aliases=["fdisarm", "debug_force_disarm"])
+        self.register_cmd("touchcut", self.cmd_touchcut, "Motor cut at touchdown in LAND <on|off|status>", aliases=["tdcut"])
         self.register_cmd("mode", self.cmd_mode, "Set flight mode <GUIDED|LOITER|LAND|STABILIZE>", aliases=["set_mode"])
         self.register_cmd("takeoff", self.cmd_takeoff, "Autonomous takeoff [alt_m]")
         self.register_cmd("land", self.cmd_land, "Land at current position")
@@ -202,6 +203,20 @@ class MAVLinkCLI(BaseNodeCLI):
         self.state.set_armed(False)
         self.log("DISARM command sent to Pixhawk.", "INFO")
         return "DISARMED"
+
+    def cmd_touchcut(self, args: List[str]) -> str:
+        td = getattr(getattr(self.manager, "sensor_feed", None), "touchdown", None)
+        if td is None:
+            self.log("touchcut: no sensor feed", "ERROR")
+            return "TOUCHCUT_ERR"
+        word = args[0].lower() if args else "status"
+        if word in ("on", "off"):
+            td.enabled = word == "on"
+        elif word != "status":
+            self.log("usage: touchcut on|off|status", "WARN")
+            return "TOUCHCUT_USAGE"
+        self.log(td.status(), "OK" if td.enabled else "WARN")
+        return "TOUCHCUT"
 
     def cmd_force_disarm(self, _args: List[str]) -> str:
         self.manager.debug_force_disarm()

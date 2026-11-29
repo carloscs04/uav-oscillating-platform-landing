@@ -144,7 +144,10 @@ PLND_XY_DIST_MAX,0.05
 # below 0.35 m: with 0.3 the last 35 cm took ~1 s and corrections overshot 3-4 cm at touchdown
 # (flights 02:29-02:36, 2026-11-27). 0.2 (below the documented 0.3 range; the code accepts it,
 # it is only a min/max clamp of the descent rate): ~1.7 s for the last 35 cm.
-LAND_SPD_MS,0.2
+# 0.15 (2026-11-29, after 20:33/20:46 touched centred ~5 cm but bounced and skated off the
+# table): softer contact, ~2.3 s for the last 35 cm. The Pi cuts the motors at touchdown
+# (src/logic/control/touchdown_cut.py; its 2 cm still test stays valid down to ~0.07 m/s).
+LAND_SPD_MS,0.15
 # battery low failsafe: warn only, do not switch mode (the pilot picks modes;
 # the critical failsafe BATT_FS_CRT_ACT is left as it is)
 BATT_FS_LOW_ACT,0

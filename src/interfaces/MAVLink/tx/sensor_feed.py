@@ -6,6 +6,7 @@ import time
 from collections import deque
 from typing import Any, Optional
 from pymavlink import mavutil
+from src.logic.control.touchdown_cut import TouchdownCut
 
 
 class MAVLinkSensorFeed:
@@ -45,6 +46,7 @@ class MAVLinkSensorFeed:
         self.distance_state: Optional[Any] = None
         self.vision_state: Optional[Any] = None
         self.vehicle_state: Optional[Any] = None
+        self.touchdown = TouchdownCut(log=lambda m: print(m, flush=True))
 
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -308,6 +310,28 @@ class MAVLinkSensorFeed:
         self.landing_target_sent = getattr(self, "landing_target_sent", 0) + 1
         self.landing_target_age_s = round(age, 3)
 
+    # ------------------------------------------------------------ touchdown cut
+    def _touchdown_step(self, master: Any, armed: bool, lidar_m: Optional[float]):
+        """LAND only: force-disarm once the lidar says we sit on the pad (touchdown_cut.py)."""
+        td = self.touchdown
+        now = time.monotonic()
+        vs = self.vision_state
+        if vs is not None and hasattr(vs, "get_pixel_target"):
+            pt = vs.get_pixel_target()
+            if pt.get("detected") and pt.get("stamp") is not None:
+                td.pad_seen(float(pt["stamp"]))
+        mode = None
+        hb = self.vehicle_state.get_packet("HEARTBEAT") if self.vehicle_state is not None else None
+        if hb:
+            mode = int(hb.get("custom_mode", -1))
+        lidar_t = getattr(self.distance_state, "stamp", None)
+        if td.step(now, armed, mode, lidar_m, lidar_t):
+            with self._tx_lock:
+                master.mav.command_long_send(
+                    master.target_system, master.target_component,
+                    mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0,
+                    0.0, 21196.0, 0, 0, 0, 0, 0)
+
     def _send_vision_position_estimate(self, master: Any, yaw_rad: float = 0.0):
         time_usec = int((time.monotonic() - self._boot_time) * 1_000_000)
         with self._tx_lock:
@@ -364,6 +388,8 @@ class MAVLinkSensorFeed:
 
                     if getattr(self, "_lt_thread", None) is None:
                         self._send_landing_target(master)   # no fast thread (tests, bench)
+
+                    self._touchdown_step(master, armed, lidar_m)
 
                     if self.SEND_EXTERNAL_NAV and self._loop_count % 2 == 0:
                         self._send_vision_position_estimate(master, yaw_rad)
