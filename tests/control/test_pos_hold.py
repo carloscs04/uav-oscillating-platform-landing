@@ -52,12 +52,14 @@ class FakeVision:
         return dict(self.pt)
 
 
-def setup(n=0.0, e=0.0, d=-1.0, yaw=0.0, h=1.0):
+def setup(n=0.0, e=0.0, d=-1.0, yaw=0.0, h=1.0, pad=True):
     mav, vis = FakeMav(), FakeVision()
     mav.state.put("HEARTBEAT", {"custom_mode": GUIDED, "base_mode": 128})
     mav.state.put("LOCAL_POSITION_NED", {"x": n, "y": e, "z": d, "vx": 0.0, "vy": 0.0, "vz": 0.0})
     mav.state.put("ATTITUDE", {"yaw": yaw})
     vis.ls = {"h_m": h, "t": time.monotonic(), "v_fwd": 0, "v_right": 0, "v_down": 0}
+    if pad:                                       # marker in view right under the drone
+        see_pad(vis, 0.0, 0.0, stamp=0.5)
     s = GuidedSender(mav, vis, log=lambda *a, **k: None, start_thread=False)
     return mav, vis, s
 
@@ -187,6 +189,7 @@ def _sim_platform(s, mav, vis, v_plat, secs=10.0, dt=0.05, tau=0.5):
         mav.state.put("LOCAL_POSITION_NED", {"x": 0, "y": 0, "z": d, "vx": 0, "vy": 0, "vz": vz})
         mav.state.pk["LOCAL_POSITION_NED"] = (mav.state.pk["LOCAL_POSITION_NED"][0], 1000.0 + i * dt)
         vis.ls["h_m"], vis.ls["t"] = (-d) - plat_i, now
+        see_pad(vis, 0.0, 0.0, stamp=1.0 + i)            # a new camera frame every step
         s.tick(now=now)
         errs.append(vis.ls["h_m"] - s.pos_h)
     return errs
@@ -259,6 +262,18 @@ def test_pos_pad_lost_climbs_and_ignores_lidar():
     vis.ls["h_m"] = 0.65
     s.tick(now=t + 10.1)
     assert s._pos["lost_d"] is None
+
+
+def test_pos_never_seen_pad_holds_height_on_lidar_floor():
+    mav, vis, s = setup(d=-1.3, h=1.3, pad=False)    # no pad in view, lidar sees the floor
+    s.select("pos", 0.60)
+    t = time.monotonic()
+    s.tick(now=t)
+    d0 = mav.pos[-1][2]
+    for i in range(1, 40):
+        vis.ls["t"] = time.monotonic()
+        s.tick(now=t + 0.1 * i)
+    assert abs(mav.pos[-1][2] - d0) < 1e-9            # no descent without the marker
 
 
 def test_pos_brakes_without_ekf_position():

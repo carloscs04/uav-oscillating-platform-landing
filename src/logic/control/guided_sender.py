@@ -469,8 +469,11 @@ class GuidedSender:
         elif ps.get("lost_d") is not None:
             ps["lost_d"] = None
             self._log("POSITION HOLD: pad seen again", "OK")
-        unseen = ps.get("seen_t") is not None and not (pt.get("detected") and pt.get("follow"))
-        if lost or unseen:                  # no marker in this frame: the lidar may see past the table
+        # no marker in this frame: hold the height. The lidar alone may see the floor past the
+        # table (18:14: HOLD started without the pad in view, the lidar read the floor and the
+        # target went down 15-20 cm/s, 60 cm in 3.5 s until the pilot switched to LOITER)
+        unseen = not (pt.get("detected") and pt.get("follow"))
+        if lost or unseen:
             pass
         elif h is not None and h_t is not None and now - h_t <= self.p.law_max_age_s:
             if self.pos_down is not None:    # soft descent: lower the height above the pad
