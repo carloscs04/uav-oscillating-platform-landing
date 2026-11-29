@@ -132,6 +132,7 @@ class ActionsView(tk.LabelFrame):
         self.btn_hold.config(text=self._hold_text(),
                              bg=live_color if (pos_on and down is None) else self.COLOR_IDLE)
         self.btn_soft.config(bg=live_color if down is not None else self.COLOR_IDLE)
+        at_bottom = False
         if pos_on:
             ph = shadow.get("pos_h")
             h = shadow.get("h_m") if shadow.get("h_m") is not None else shadow.get("h")
@@ -139,13 +140,29 @@ class ActionsView(tk.LabelFrame):
             txt += f"{ph * 100:.0f} cm" if isinstance(ph, (int, float)) else "--"
             if isinstance(h, (int, float)):
                 txt += f", now {h * 100:.0f} cm"
+            if ph is None:
+                txt += "  (Pi without the new fields: restart uav-opl.service)"
             if down is not None:
+                at_bottom = isinstance(ph, (int, float)) and ph <= down + 0.005
+                note = str(shadow.get("sent_reason") or "").partition("soft descent to ")[2]
+                note = note.partition(": ")[2] if note else ""
                 txt += f" | SOFT LAND to {down * 100:.0f} cm"
-                if isinstance(ph, (int, float)) and ph <= down + 0.005:
-                    txt += ": at the bottom, press LAND"
-            self.lbl_status.config(text=txt)
+                txt += ": AT THE BOTTOM -> PRESS LAND" if at_bottom else (f": {note}" if note else "")
+            self.lbl_status.config(text=txt, fg="#ffeb3b" if at_bottom else "#b0bec5",
+                                   font=("Helvetica", 11 if at_bottom else 9, "bold" if at_bottom else "normal"))
         else:
-            self.lbl_status.config(text="HOLD off" if online else "Pi offline")
+            self.lbl_status.config(text="HOLD off" if online else "Pi offline", fg="#b0bec5",
+                                   font=("Helvetica", 9, "normal"))
+        # SOFT LAND finished: the LAND button blinks until it is pressed (or the state changes)
+        if at_bottom:
+            self._blink = not getattr(self, "_blink", False)
+            self.btn_land.config(text="\u25b6 LAND NOW", bg=self.COLOR_ACTIVE if self._blink else self.COLOR_LAND)
+            if not getattr(self, "_bottom_logged", False) and self.controller and hasattr(self.controller, "_emit_log"):
+                self.controller._emit_log("[READY] SOFT LAND at the bottom: press LAND.")
+            self._bottom_logged = True
+        else:
+            self._bottom_logged = False
+            self.btn_land.config(text="LAND", bg=self.COLOR_LAND)
 
         self.after(200, self._sync_ui_loop)
 
