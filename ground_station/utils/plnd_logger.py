@@ -27,7 +27,9 @@ class PrecLandLogger:
     LOITER = 5      # also logged: LOITER hover = the Pixhawk's own hold, the baseline for poshold
     CLOSE_GRACE_S = 1.5
     HEADERS = ("t", "det", "id", "pad_ids", "h", "e_fwd", "e_right", "err", "lt_x", "lt_y", "lt_z", "age_ms",
-               "fc_fwd", "fc_right", "fc_down", "fc_h", "flow_q", "roll", "pitch")
+               "fc_fwd", "fc_right", "fc_down", "fc_h", "flow_q", "roll", "pitch",
+               "mode", "stage", "pos_h", "pos_down", "plat_v")
+    MODE_NAMES = {9: "LAND", 4: "GUIDED", 5: "LOITER"}
     _VOLATILE = {"t", "fc_fwd", "fc_right", "fc_down", "fc_h", "flow_q"}
 
     def __init__(self, base_dir: Optional[str] = None,
@@ -76,7 +78,7 @@ class PrecLandLogger:
                 if now - self._left_since >= self.CLOSE_GRACE_S:
                     self._close_locked()
             if allowed and self._file is not None and (fresh is None or "pixel_target" in fresh):
-                self._write_locked(packets, now)
+                self._write_locked(packets, now, self.MODE_NAMES.get(state[1], str(state[1])))
 
     def _open_locked(self, now: float):
         try:
@@ -108,8 +110,16 @@ class PrecLandLogger:
         except (TypeError, ValueError):
             return ""
 
-    def _write_locked(self, packets: Dict[str, Any], now: float):
+    def _write_locked(self, packets: Dict[str, Any], now: float, mode: str = ""):
         pt = packets.get("pixel_target") or {}
+        ls = packets.get("landing_shadow") or {}
+        reason = str(ls.get("sent_reason") or "")
+        plat = ""
+        if " plat " in reason:              # poshold status: "... plat +3 cm/s ..."
+            try:
+                plat = int(reason.split(" plat ")[1].split()[0]) / 100.0
+            except (ValueError, IndexError):
+                plat = ""
         try:
             fc = self.fc_source() or {}
         except Exception:
@@ -130,6 +140,9 @@ class PrecLandLogger:
             "fc_fwd": r(fc.get("fc_fwd")), "fc_right": r(fc.get("fc_right")),
             "fc_down": r(fc.get("fc_down")), "fc_h": r(fc.get("fc_h")), "flow_q": fc.get("flow_q", ""),
             "roll": r(pt.get("roll_deg"), 1), "pitch": r(pt.get("pitch_deg"), 1),
+            "mode": mode, "stage": str(ls.get("stage") or ""),
+            "pos_h": r(ls.get("pos_h")) if ls.get("stage") == "pos" else "",
+            "pos_down": r(ls.get("pos_down")) if ls.get("stage") == "pos" else "", "plat_v": plat,
         }
         key = tuple(v for k, v in row.items() if k not in self._VOLATILE)
         if key == self._last_key:          # same frame resent: skip
@@ -159,6 +172,15 @@ class PrecLandLogger:
         seen = [r for r in rows if r["det"]]
         lost = sum(1 for a, b in zip(rows, rows[1:]) if a["det"] and not b["det"])
         out.append(f"marker seen in {100 * len(seen) / len(rows):.0f}% of frames, lost {lost} times")
+        seq = []                            # mode / stage timeline: "LOITER 0-9.5 s, GUIDED pos 9.5-37 s"
+        for row in rows:
+            name = " ".join(x for x in (row.get("mode", ""), row.get("stage", "")) if x)
+            if name and (not seq or seq[-1][0] != name):
+                seq.append([name, row["t"], row["t"]])
+            elif seq:
+                seq[-1][2] = row["t"]
+        if seq:
+            out.append("modes: " + ", ".join(f"{n} {a:.1f}-{b:.1f} s" for n, a, b in seq))
         hs = [r for r in rows if r["fc_h"] != ""]
         if hs:
             h0 = hs[0]["fc_h"]
