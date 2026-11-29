@@ -211,7 +211,7 @@ class VisionCLI(BaseNodeCLI):
 
     def cmd_poshold(self, args: List[str]) -> str:
         """poshold 60 (cm) / 0.6 (m): centred over the pad at that height; +5 / -5: change it;
-        down [30]: soft descent 3 cm/s above the pad down to 30 cm, then holds (you send land);
+        down [45]: soft descent 3 cm/s above the pad down to 45 cm, then holds (you send land);
         off: stop (holds with zero velocity until you leave GUIDED); no argument: status."""
         gs = self.guided_sender
         if gs is None:
@@ -227,7 +227,7 @@ class VisionCLI(BaseNodeCLI):
             try:
                 floor = None if len(args) < 2 else float(args[1].lower().rstrip("cm")) / 100.0
             except ValueError:
-                self.log("Usage: poshold down [floor cm, default 30]", "ERROR")
+                self.log("Usage: poshold down [floor cm, default 45]", "ERROR")
                 return "POSHOLD_BAD_VALUE"
             ok, msg = gs.pos_descend(floor)
             if not ok:

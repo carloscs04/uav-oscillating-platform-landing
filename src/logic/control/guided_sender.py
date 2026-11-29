@@ -96,8 +96,10 @@ class SenderParams:
     pos_vz_min: float = 0.02    # but never slower than this, m/s
     pos_down_rate: float = 0.03  # soft descent: the height above the PAD drops this fast, m/s
                                 # (relative to the pad: a rising table is followed, never hit)
-    pos_down_floor: float = 0.30  # ...down to this, then holds there until the pilot sends land, m
-                                # (20 until 17:58: the pad got lost at 0.37 m; LAND+PLND does the rest)
+    pos_down_floor: float = 0.45  # ...down to this, then holds there until the pilot sends land, m
+                                # (20 until 17:58, 30 until 20:43: below ~0.45 m the Pi xy hold swings
+                                # +-10 cm and lost the pad at 0.32 m, then drifted off the table; LAND+PLND
+                                # did 0.4-0.2 m at 2 cm mean in 20:33, so it takes over from 45 cm)
     pos_down_err: float = 0.05  # ...and descends only while the pad xy error is below this, m
     pos_lost_s: float = 0.3     # pad not seen this long (after it was seen): lost
     pos_lost_climb: float = 0.05  # ...then climb this fast in the EKF frame to see it again, m/s
