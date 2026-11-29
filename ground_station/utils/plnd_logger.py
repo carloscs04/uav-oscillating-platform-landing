@@ -26,6 +26,7 @@ class PrecLandLogger:
     GUIDED = 4      # also logged: POSITION HOLD (poshold) is judged with the same columns
     LOITER = 5      # also logged: LOITER hover = the Pixhawk's own hold, the baseline for poshold
     CLOSE_GRACE_S = 1.5
+    REPEAT_S = 0.2
     HEADERS = ("t", "det", "id", "pad_ids", "h", "e_fwd", "e_right", "err", "lt_x", "lt_y", "lt_z", "age_ms",
                "fc_fwd", "fc_right", "fc_down", "fc_h", "flow_q", "roll", "pitch",
                "mode", "stage", "pos_h", "pos_down", "plat_v")
@@ -59,6 +60,7 @@ class PrecLandLogger:
         self._t0 = 0.0
         self._left_since: Optional[float] = None
         self._last_key = None
+        self._last_write = 0.0
         self._rows: List[dict] = []
 
     def process_packets(self, packets: Dict[str, Any], fresh=None, now: Optional[float] = None):
@@ -98,7 +100,7 @@ class PrecLandLogger:
         self._file = open(self._path, "w", newline="", encoding="utf-8")
         self._writer = csv.writer(self._file)
         self._writer.writerow(self.HEADERS)
-        self._t0, self._last_key, self._rows = now, None, []
+        self._t0, self._last_key, self._rows, self._last_write = now, None, [], 0.0
         print(f"[PLND_LOGGER] Recording -> {self._path}")
 
     @staticmethod
@@ -145,9 +147,12 @@ class PrecLandLogger:
             "pos_down": r(ls.get("pos_down")) if ls.get("stage") == "pos" else "", "plat_v": plat,
         }
         key = tuple(v for k, v in row.items() if k not in self._VOLATILE)
-        if key == self._last_key:          # same frame resent: skip
+        # same frame resent: skip, but still one row every 0.2 s so the fc_* columns keep
+        # recording while the marker is out of view (20:33: the slide off the table after
+        # touchdown was not in the log - every "marker lost" row looked the same)
+        if key == self._last_key and now - self._last_write < self.REPEAT_S:
             return
-        self._last_key = key
+        self._last_key, self._last_write = key, now
         self._writer.writerow([row[k] for k in self.HEADERS])
         self._rows.append(row)
 
