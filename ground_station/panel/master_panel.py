@@ -13,6 +13,7 @@ from ground_station.panel.views.header_view import HeaderView
 from ground_station.panel.views.nodes.camera_view import CameraView
 from ground_station.panel.views.actions_view import ActionsView
 from ground_station.panel.views.nodes.master_status import MasterNodeView
+
 from ground_station.panel.views.nodes.nodes_status import NodeHealthView
 from ground_station.panel.views.nodes.control_view import ControlView3Axis
 from ground_station.panel.views.cmd_master import ConsoleView

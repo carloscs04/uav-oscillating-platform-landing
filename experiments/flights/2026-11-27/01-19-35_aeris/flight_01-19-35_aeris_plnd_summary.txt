@@ -1,0 +1,11 @@
+LAND duration 9.6 s, 240 frames
+marker seen in 100% of frames, lost 1 times
+held 3.9 s at 1.58 m before descending (centring)
+descent 0.77 m in 5.7 s (13.7 cm/s)
+height band   err_mean_cm  err_max_cm  side_speed_mean_cm/s
+>0.7 m                9.4        31.8                   8.7
+0.4-0.7 m             4.5         7.2                   4.9
+0.2-0.4 m             4.6         6.4                   4.1
+0.0-0.2 m             2.7         4.5                  13.7
+last seen (~touchdown error): h 0.109 m, err 4.4 cm (fwd +4.3, right +1.1 cm)
+side speed at touchdown: 21.3 cm/s

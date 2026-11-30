@@ -1,0 +1,31 @@
+[23:07:52.279] (before arm) STATUSTEXT [sev=6]: EKF3 IMU1 started relative aiding
+[23:07:52.279] (before arm) STATUSTEXT [sev=6]: EKF3 IMU1 fusing optical flow
+[23:07:52.279] (before arm) STATUSTEXT [sev=6]: Initialising ArduPilot
+[23:07:52.279] (before arm) STATUSTEXT [sev=6]: Trim OK: roll=-0.05 pitch=1.19 yaw=0.00
+[23:07:52.279] (before arm) STATUSTEXT [sev=6]: Updating barometer calibration
+[23:07:52.279] (before arm) STATUSTEXT [sev=6]: Barometer calibration complete
+[23:07:52.279] (before arm) STATUSTEXT [sev=6]: Updating barometer calibration
+[23:07:52.279] (before arm) STATUSTEXT [sev=6]: Barometer calibration complete
+[23:07:52.279] ARMED [PEREGRINE] | Initial mode=ALT_HOLD | Voltage=10.47V | Link=HEALTHY
+[23:07:52.280] PARAMS: AHRS_EKF_TYPE=3.0 AHRS_TRIM_X=-0.000927 AHRS_TRIM_Y=0.020771 AHRS_TRIM_Z=0.0 ARMING_SKIPCHK=0.0 ATC_ANG_PIT_P=4.5 ATC_ANG_RLL_P=4.5 ATC_ANG_YAW_P=4.5 ATC_RAT_PIT_D=0.0036 ATC_RAT_PIT_I=0.135 ATC_RAT_PIT_IMAX=0.5 ATC_RAT_PIT_P=0.135 ATC_RAT_RLL_D=0.0036 ATC_RAT_RLL_I=0.135 ATC_RAT_RLL_IMAX=0.5 ATC_RAT_RLL_P=0.135 ATC_RAT_YAW_D=0.0 ATC_RAT_YAW_I=0.018 ATC_RAT_YAW_IMAX=0.5 ATC_RAT_YAW_P=0.18 BARO1_GND_PRESS=101816.828125 BRD_SAFETY_DEFLT=0.0 COMPASS_ENABLE=0.0 COMPASS_USE=0.0 COMPASS_USE2=0.0 COMPASS_USE3=0.0 DISARM_DELAY=10.0 EK3_ENABLE=1.0 EK3_FLOW_DELAY=50.0 EK3_FLOW_USE=1.0 EK3_RNG_USE_HGT=-1.0 EK3_SRC1_POSXY=0.0 EK3_SRC1_POSZ=2.0 EK3_SRC1_VELXY=5.0 EK3_SRC1_VELZ=0.0 EK3_SRC1_YAW=0.0 EK3_SRC2_POSXY=0.0 EK3_SRC2_POSZ=1.0 EK3_SRC2_VELXY=5.0 EK3_SRC2_VELZ=0.0 EK3_SRC2_YAW=0.0 FLOW_FXSCALER=0.0 FLOW_FYSCALER=0.0 FLOW_ORIENT_YAW=0.0 FLOW_TYPE=5.0 FS_THR_ENABLE=3.0 INS_GYR1_CALTEMP=41.596081 INS_GYR2OFFS_X=0.038321 INS_GYR2OFFS_Y=0.110421 INS_GYR2OFFS_Z=-0.03217 INS_GYR2_CALTEMP=43.254391 INS_GYR2_ID=2228490.0 INS_GYR3OFFS_X=0.0 INS_GYR3OFFS_Y=0.0 INS_GYR3OFFS_Z=0.0 INS_GYR3_ID=0.0 INS_GYROFFS_X=-0.000463 INS_GYROFFS_Y=0.097165 INS_GYROFFS_Z=0.04651 INS_GYR_ID=2163722.0 PSC_D_ACC_P=0.05 PSC_D_POS_P=1.0 PSC_D_VEL_P=5.0 PSC_NE_POS_P=1.0 PSC_NE_VEL_D=0.25 PSC_NE_VEL_I=0.25 PSC_NE_VEL_IMAX=3.0 PSC_NE_VEL_P=1.8 RNGFND1_GNDCLR=0.09 RNGFND1_MAX=4.0 RNGFND1_MIN=0.04 RNGFND1_ORIENT=25.0 RNGFND1_TYPE=10.0 STAT_RUNTIME=267914.0 SURFTRAK_MODE=0.0 VISO_TYPE=0.0
+[23:07:52.280] CONTROL_PARAMS: law.abort_err=0.05 law.align_hold_s=1.0 law.align_timeout_s=30.0 law.align_tol=0.05 law.blind_err=0.035 law.blind_h=0.2 law.climb_speed=0.15 law.commit_err=0.03 law.commit_h=0.5 law.commit_hold_s=0.2 law.d_tau=0.25 law.deadband=0.02 law.deadband_final=0.008 law.descend_speed=0.15 law.final_h=0.45 law.final_hold_max_s=1.5 law.final_pause_err=0.03 law.final_pause_min_h=0.2 law.final_speed=0.1 law.hold_retry_h=0.35 law.kd=0.9 law.kd_final=0.6 law.kp=0.35 law.kp_final=0.3 law.lead_s=0.7 law.lost_hold_s=0.5 law.lost_search_s=3.0 law.pause_err=0.1 law.reacquire_dh=0.1 law.reacquire_speed=0.1 law.rearm_dh=0.3 law.search_h=0.8 law.settle_rate=0.05 law.slow_band=0.1 law.touchdown_h=0.13 law.v_max=0.3 law.v_max_final=0.08 lidargate.baro_tau_s=0.5 lidargate.cam_agree_m=0.07 lidargate.cam_c_m=-0.025 lidargate.cam_disagree_m=0.1 lidargate.cam_k=1.077 lidargate.disagree_n=3 lidargate.enabled=False lidargate.est_max_s=2.0 lidargate.jump_m=0.1 lidargate.reset_gap_s=0.5 lidargate.settle_band_m=0.03 lidargate.settle_s=3.0 lidargate.win_jump_m=0.15 lidargate.win_s=0.3 sender.auto_arrive_m=0.03 sender.auto_h1=0.7 sender.auto_h2=0.4 sender.auto_hold1_s=25.0 sender.auto_hold2_s=30.0 sender.auto_td_err=0.025 sender.auto_td_hold_s=0.5 sender.disarm_after_s=0.6 sender.disarm_band_m=0.05 sender.disarm_h=0.14 sender.floor_h=0.35 sender.hb_max_age_s=1.5 sender.hold_deadband=0.02 sender.hold_kp=0.6 sender.hold_v_max=0.08 sender.land_hold_kp=1.2 sender.land_hold_v_max=0.15 sender.law_max_age_s=0.3 sender.min_flight_h=0.15 sender.rate_hz=10.0 sender.v_down_max=0.15 sender.v_up_max=0.15 sender.v_xy_max=0.2
+[23:07:52.280] MODE_CHANGE -> ALT_HOLD (2) at t+0.0s
+[23:07:52.280] HEIGHT_SOURCE -> BARO at t+0.0s
+[23:08:06.009] PARAMS_UPDATE: STAT_FLTTIME=7284.0 STAT_RUNTIME=267945.0
+[23:08:06.060] PARAMS_UPDATE: STAT_DISTFLWN=956.039368 STAT_FLTCNT=289.0
+[23:08:08.827] MODE_CHANGE -> LOITER (5) at t+16.548s
+[23:08:13.960] MODE_CHANGE -> GUIDED (4) at t+21.681s
+[23:08:20.135] STATUSTEXT [sev=4]: Battery 1 is low 9.45V used 547 mAh
+[23:08:20.135] STATUSTEXT [sev=4]: Battery Failsafe
+[23:08:37.027] PARAMS_UPDATE: STAT_DISTFLWN=956.566162 STAT_FLTTIME=7315.0 STAT_RUNTIME=267976.0
+[23:09:08.016] PARAMS_UPDATE: STAT_FLTTIME=7346.0 STAT_RUNTIME=268007.0
+[23:09:39.040] PARAMS_UPDATE: STAT_FLTTIME=7377.0 STAT_RUNTIME=268038.0
+[23:09:41.590] MODE_CHANGE -> LOITER (5) at t+109.31s
+[23:09:54.742] MODE_CHANGE -> GUIDED (4) at t+122.462s
+[23:10:10.027] PARAMS_UPDATE: STAT_FLTTIME=7408.0 STAT_RUNTIME=268069.0
+[23:10:40.975] PARAMS_UPDATE: STAT_FLTTIME=7439.0 STAT_RUNTIME=268100.0
+[23:11:12.021] PARAMS_UPDATE: STAT_FLTTIME=7470.0 STAT_RUNTIME=268131.0
+[23:11:12.177] MODE_CHANGE -> LOITER (5) at t+199.898s
+[23:11:17.972] MODE_CHANGE -> LAND (9) at t+205.693s
+[23:11:19.193] PARAMS_UPDATE: MOT_THST_HOVER=0.470246 STAT_DISTFLWN=957.092468 STAT_FLTTIME=7477.0 STAT_RUNTIME=268138.0
+[23:11:19.294] DISARMED [PEREGRINE] | Duration=207.02s | Total_samples=4008

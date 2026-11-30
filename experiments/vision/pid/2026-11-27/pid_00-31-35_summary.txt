@@ -1,0 +1,14 @@
+duration 75.9 s, 1878 rows
+marker lost 0 times
+phase      time_s  h_range_m      err_mean_cm  err_max_cm  swings/s  v_cmd_max_cm/s
+ALIGN        15.2  0.98-1.25             14.0        24.8      0.20            24.4
+DESCEND      35.5  0.65-1.25              6.2        19.2      0.79            19.7
+FINAL        25.2  0.41-0.70              6.0        14.4      0.68             8.0
+time by height: 0.4-0.7: 34.7 s (err mean 5.9 cm), 0.7-up: 41.2 s (err mean 9.3 cm)
+fc follows sent_fwd: delay ~0.9 s, gain 1.06, corr 0.65, max fc speed 12.9 cm/s
+fc follows sent_right: delay ~1.0 s, gain 1.14, corr 0.61, max fc speed 15.5 cm/s
+asked to climb for 17.1 s: lidar changed +40.2 cm
+committed at h 0.691 m, err 0.024 m, t 43.22 s
+notes: error > pause x417, waiting x248, settling x179, glide x160, climbing to retry x109, centring x105, error 8.3 cm > 8 cm x1, error 12.3 cm > 8 cm x1
+last seen: h 0.644 m, err 0.049 m (fwd 0.0, right -0.049), phase FINAL
+end phase FINAL, note 'centring: error 4.9 cm, need <= 3.0 cm for 0.2 s'

@@ -1,0 +1,15 @@
+LAND duration 9.2 s, 224 frames
+marker seen in 100% of frames, lost 1 times
+held 3.0 s at 2.48 m before descending (centring)
+descent 0.62 m in 6.2 s (10.0 cm/s)
+height band   err_mean_cm  err_max_cm  side_speed_mean_cm/s
+>0.7 m                5.0        11.2                   6.0
+0.4-0.7 m             3.4         5.5                   6.5
+0.2-0.4 m             4.9         6.7                   8.9
+0.0-0.2 m             3.3         3.9                  14.5
+Pi latency frame->target: median 34 ms, p90 44 ms (+ camera exposure/USB, not measured)
+last seen (~touchdown error): h 0.128 m, err 3.6 cm (fwd -3.4, right +1.1 cm)
+flow quality 0.4-9.0 m: mean 195, min 102
+flow quality 0.2-0.4 m: mean 154, min 102
+flow quality 0.0-0.2 m: mean 89, min 73
+side speed at touchdown: 11.8 cm/s

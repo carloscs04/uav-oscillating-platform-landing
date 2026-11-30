@@ -1,0 +1,11 @@
+duration 61.1 s, 1518 rows
+marker lost 6 times
+phase      time_s  h_range_m      err_mean_cm  err_max_cm  swings/s  v_cmd_max_cm/s
+ALIGN        20.2  0.96-1.21              9.3        25.7      0.64            19.1
+DESCEND      35.7  0.30-1.10              4.8        12.8      0.64            17.2
+FINAL         4.5  0.15-0.30              2.3         5.9      1.33             7.8
+TOUCHDOWN     0.7  -                        -           -      0.00             0.0
+asked to climb for 6.4 s: lidar changed -4.3 cm
+notes: error > pause x354, settling x306, waiting x45, centring x15, lost x12, on the ground, marker lost x6, lost low x2, lost 5.9 cm off-centre x1, no target x1
+last seen: h 0.152 m, err 0.059 m, phase FINAL
+end phase TOUCHDOWN, note 'on the ground, marker lost: touchdown'
