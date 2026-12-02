@@ -122,6 +122,8 @@ class SenderParams:
                                 # from 1.25 m wound up during the descent and it sank to 0.20 m), m
     pos_pad_max_age_s: float = 1.0  # pad estimate older than this: keep the last target
     pos_max_offset_m: float = 0.50  # never put the xy target farther than this from the drone, m
+    pos_xy_rate: float = 0.06   # after the first pad fix the xy target moves at most this fast
+                                # (no kick when the pad is re-acquired), m/s; 0 = off
     pos_lpn_max_age_s: float = 0.5  # LOCAL_POSITION_NED / ATTITUDE older than this: brake
 
     @classmethod
@@ -453,7 +455,17 @@ class GuidedSender:
             dist = math.hypot(dn, de)
             if dist > p.pos_max_offset_m:   # never a far jump: walk there
                 tn, te = n + dn * p.pos_max_offset_m / dist, e + de * p.pos_max_offset_m / dist
-            ps["n"], ps["e"] = tn, te
+            # once on the pad, the target walks to a new pad estimate at most pos_xy_rate: a pad
+            # re-acquired after a loss jumped the target up to 17 cm (2026-12-02 19:42) and kicked
+            # the HOLD swing again. The first pad fix after the stage start is taken at once.
+            if ps.get("xy_pad") and p.pos_xy_rate > 0:
+                step = p.pos_xy_rate * max(0.0, min(0.5, now - ps.get("t_xy", now)))
+                mn, me = tn - ps["n"], te - ps["e"]
+                md = math.hypot(mn, me)
+                if md > step:
+                    tn, te = ps["n"] + mn * step / md, ps["e"] + me * step / md
+            ps["n"], ps["e"], ps["xy_pad"] = tn, te, True
+        ps["t_xy"] = now
 
         # z: keep the measured height above the pad at pos_h (follows a moving platform)
         ls = self.vision_state.get_landing_shadow() if self.vision_state else {}

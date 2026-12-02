@@ -120,6 +120,26 @@ def test_pos_goes_over_the_pad():
     assert abs(n) < 1e-6 and abs(e - 0.10) < 1e-6
 
 
+def test_pos_reacquired_pad_target_walks_not_jumps():
+    mav, vis, s = setup()                       # facing north
+    s.select("pos", 1.0)
+    see_pad(vis, 0.0, 0.0, stamp=1.0)
+    s.tick()                                    # first fix: target at once on the pad (0, 0)
+    see_pad(vis, 0.17, 0.0, stamp=2.0)          # re-acquired 17 cm away (estimate jumped)
+    s.tick()
+    see_pad(vis, 0.17, 0.0, stamp=3.0)
+    s.tick()
+    see_pad(vis, 0.17, 0.0, stamp=4.0)
+    s.tick()
+    n, e, _, _ = mav.pos[-1]
+    assert n < 0.06, n                          # no 17 cm kick in one go
+    assert abs(e) < 1e-6
+    s._pos["t_xy"] -= 0.5                       # half a second later it has walked further
+    see_pad(vis, 0.17, 0.0, stamp=5.0)
+    s.tick()
+    assert mav.pos[-1][0] > n
+
+
 def test_pos_target_never_far():
     mav, vis, s = setup()
     s.select("pos", 1.0)
