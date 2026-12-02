@@ -20,7 +20,10 @@ class PrecLandLogger:
     h = camera/lidar height (m), e_fwd/e_right = touchdown point seen by the camera
     (m, + = ahead/right of the drone), err = its distance, lt_* = LANDING_TARGET sent (body FRD),
     age_ms = camera frame read -> measurement published (Pi processing latency),
-    fc_* = Pixhawk velocity in the body frame (m/s), fc_h = EKF height, roll/pitch (deg)."""
+    fc_* = Pixhawk velocity in the body frame (m/s), fc_h = EKF height, roll/pitch (deg),
+    fc_n/fc_e = EKF position (LOCAL_NED, m), tgt_n/tgt_e = POSITION HOLD target the Pi sent (m):
+    fc - tgt is how well the Pixhawk follows the target, e_fwd/e_right what really happens over
+    the pad (if the EKF sits on the target while the camera sees a swing, the EKF/flow drifts)."""
 
     LAND = 9
     GUIDED = 4      # also logged: POSITION HOLD (poshold) is judged with the same columns
@@ -29,9 +32,9 @@ class PrecLandLogger:
     REPEAT_S = 0.2
     HEADERS = ("t", "det", "id", "pad_ids", "h", "e_fwd", "e_right", "err", "lt_x", "lt_y", "lt_z", "age_ms",
                "fc_fwd", "fc_right", "fc_down", "fc_h", "flow_q", "roll", "pitch",
-               "mode", "stage", "pos_h", "pos_down", "plat_v")
+               "mode", "stage", "pos_h", "pos_down", "plat_v", "fc_n", "fc_e", "tgt_n", "tgt_e")
     MODE_NAMES = {9: "LAND", 4: "GUIDED", 5: "LOITER"}
-    _VOLATILE = {"t", "fc_fwd", "fc_right", "fc_down", "fc_h", "flow_q"}
+    _VOLATILE = {"t", "fc_fwd", "fc_right", "fc_down", "fc_h", "flow_q", "fc_n", "fc_e"}
 
     def __init__(self, base_dir: Optional[str] = None,
                  mode_source: Optional[Callable[[], Optional[Tuple[bool, int]]]] = None,
@@ -123,6 +126,13 @@ class PrecLandLogger:
                 plat = int(reason.split(" plat ")[1].split()[0]) / 100.0
             except (ValueError, IndexError):
                 plat = ""
+        tgt_n = tgt_e = ""
+        if "target n=" in reason:           # poshold status: "pos: target n=-6.48 e=-27.57 d=..."
+            try:
+                part = reason.split("target n=")[1].split()
+                tgt_n, tgt_e = float(part[0]), float(part[1].split("e=")[1])
+            except (ValueError, IndexError):
+                tgt_n = tgt_e = ""
         try:
             fc = self.fc_source() or {}
         except Exception:
@@ -146,6 +156,7 @@ class PrecLandLogger:
             "mode": mode, "stage": str(ls.get("stage") or ""),
             "pos_h": r(ls.get("pos_h")) if ls.get("stage") == "pos" else "",
             "pos_down": r(ls.get("pos_down")) if ls.get("stage") == "pos" else "", "plat_v": plat,
+            "fc_n": r(fc.get("fc_n")), "fc_e": r(fc.get("fc_e")), "tgt_n": tgt_n, "tgt_e": tgt_e,
         }
         key = tuple(v for k, v in row.items() if k not in self._VOLATILE)
         # same frame resent: skip, but still one row every 0.2 s so the fc_* columns keep

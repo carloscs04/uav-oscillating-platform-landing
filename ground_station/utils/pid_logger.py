@@ -67,6 +67,7 @@ class PidTuningLogger:
         return {"fc_fwd": vn * math.cos(yaw) + ve * math.sin(yaw),
                 "fc_right": -vn * math.sin(yaw) + ve * math.cos(yaw),
                 "fc_down": float(lp.get("vz", 0.0)), "fc_h": -float(lp.get("z", 0.0)),
+                "fc_n": float(lp.get("x", 0.0)), "fc_e": float(lp.get("y", 0.0)),
                 "flow_q": flow.get("quality", "")}
 
     def process_packets(self, packets: Dict[str, Any], fresh=None, now: Optional[float] = None):

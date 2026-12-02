@@ -18,7 +18,7 @@ from typing import Dict, List, Optional
 C = ["#0072BD", "#D95319", "#EDB120", "#7E2F8E", "#77AC30", "#4DBEEE", "#A2142F"]
 MODE_COLORS = {"LOITER": "#DDEEFF", "GUIDED": "#E6F5E0", "GUIDED pos": "#E6F5E0", "LAND": "#FDEBD8"}
 NUM = ("t", "det", "h", "e_fwd", "e_right", "err", "fc_fwd", "fc_right", "fc_down", "fc_h",
-       "flow_q", "roll", "pitch", "pos_h", "pos_down", "plat_v", "age_ms")
+       "flow_q", "roll", "pitch", "pos_h", "pos_down", "plat_v", "age_ms", "fc_n", "fc_e", "tgt_n", "tgt_e")
 
 
 def load(path: str) -> Dict[str, list]:
@@ -75,6 +75,16 @@ def metrics(d: Dict[str, list]) -> List[str]:
             if ez:
                 out.append(f"   height-ref |h - pos_h|  mean {100 * ez['mean']:.1f}  "
                            f"max {100 * ez['max']:.1f} cm")
+            tn, te = track_error(d)
+            tr = _nanstats([math.hypot(tn[i], te[i]) for i in idx])
+            if tr and e:
+                out.append(f"   EKF vs objetivo  rms {tr['rms']:.1f}  max {tr['max']:.1f} cm  "
+                           f"(camara rms {100 * e['rms']:.1f} cm)")
+                if tr["rms"] > 0.6 * 100 * e["rms"]:
+                    out.append("   -> el Pixhawk no sigue el objetivo: tunear PSC_NE (lazo xy)")
+                else:
+                    out.append("   -> el EKF cree estar en el objetivo pero la camara ve meneo:")
+                    out.append("      deriva del flujo optico / EKF, no de las ganancias")
             hs = [d["h"][i] for i in idx if not math.isnan(d["h"][i])]
             if hs:
                 out.append(f"   height {min(hs):.2f}-{max(hs):.2f} m, ref "
@@ -83,6 +93,16 @@ def metrics(d: Dict[str, list]) -> List[str]:
         if sp:
             out.append(f"   side speed mean {100 * sp['mean']:.1f}  max {100 * sp['max']:.1f} cm/s")
     return out
+
+
+def _col(d, k):
+    return d.get(k) or [math.nan] * len(d["t"])
+
+
+def track_error(d):
+    """EKF position minus the Pi target (cm, north / east); NaN where either is missing."""
+    fn, fe, tn, te = (_col(d, k) for k in ("fc_n", "fc_e", "tgt_n", "tgt_e"))
+    return ([100 * (a - b) for a, b in zip(fn, tn)], [100 * (a - b) for a, b in zip(fe, te)])
 
 
 def make_figure(path: str, out_png: Optional[str] = None) -> str:
@@ -94,10 +114,10 @@ def make_figure(path: str, out_png: Optional[str] = None) -> str:
         raise ValueError("empty log")
     t = d["t"]
     modes = [" ".join(x for x in (m, s) if x) for m, s in zip(d["mode"], d["stage"])]
-    fig = Figure(figsize=(15, 11), dpi=100, facecolor="white")
+    fig = Figure(figsize=(15, 13.5), dpi=100, facecolor="white")
     FigureCanvasAgg(fig)
     fig.suptitle(os.path.basename(path), fontsize=12, fontweight="bold")
-    axs = fig.subplots(4, 2)
+    axs = fig.subplots(5, 2)
 
     def shade(ax, lost=True):
         for lab, a, b in _spans(t, modes):
@@ -201,8 +221,25 @@ def make_figure(path: str, out_png: Optional[str] = None) -> str:
     ax.set_title("Velocidad estimada de la mesa / calidad del flujo optico", fontsize=10)
     ax.legend(fontsize=7, loc="upper left")
 
-    # 8 metrics
+    # 8 EKF position vs the Pi target (does the Pixhawk follow what the Pi asks?)
     ax = axs[3][1]
+    shade(ax)
+    tn, te = track_error(d)
+    ax.plot(t, tn, color=C[0], lw=1.1, label="EKF - objetivo norte")
+    ax.plot(t, te, color=C[1], lw=1.1, label="EKF - objetivo este")
+    ax.plot(t, [100 * v for v in d["err"]], color="#888888", lw=0.8, ls="--", label="|error| camara")
+    ax.axhline(0, color="k", lw=0.6)
+    ax.set_ylabel("[cm]")
+    ax.set_xlabel("t [s]")
+    if all(math.isnan(v) for v in tn):
+        ax.text(0.5, 0.5, "log sin fc_n/tgt_n (vuelo anterior al cambio)", ha="center",
+                transform=ax.transAxes, fontsize=9, color="#888888")
+    ax.set_title("Seguimiento del Pixhawk: posicion EKF vs objetivo del Pi", fontsize=10)
+    ax.legend(fontsize=7, loc="upper right")
+
+    # 9 metrics
+    axs[4][1].axis("off")
+    ax = axs[4][0]
     ax.axis("off")
     txt = "\n".join(metrics(d))
     legend = "fondo: azul LOITER, verde GUIDED, naranja LAND, gris marcador perdido"

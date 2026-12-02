@@ -14,6 +14,17 @@ from ground_station.receivers.nodes.control_rx import ControlReceiver
 NAN = float("nan")
 # What each axis shows (ground station only: from the vision packets the Pi already sends)
 AXIS_INFO = {"X": ("err fwd", "cm"), "Y": ("err right", "cm"), "Z": ("altura", "m")}
+GUIDED, LAND = 4, 9          # ArduCopter custom_mode
+TITLE_LIVE = " 3-Axis: X err adelante [cm] | Y err derecha [cm] | Z altura vs pos_h [m] (en vivo 15 s) "
+
+
+def _flight_mode():
+    """(armed, custom_mode) from the ground station MAVLink receiver, or None."""
+    try:
+        from ground_station.utils.vision_logger import VisionExperimentLogger
+        return VisionExperimentLogger._mavlink_mode()
+    except Exception:
+        return None
 
 
 class ControlView3Axis(tk.LabelFrame):
@@ -21,7 +32,7 @@ class ControlView3Axis(tk.LabelFrame):
 
     def __init__(self, parent, max_history: int = 300, control_rx=None, **kwargs):
         super().__init__(
-            parent, text=" 3-Axis: X err adelante [cm] | Y err derecha [cm] | Z altura vs pos_h [m] (15 s) ",
+            parent, text=TITLE_LIVE,
             font=("Helvetica", 10, "bold"), fg=FG_CYAN, bg=BG_CARD,
             bd=2, relief="groove", pady=6, padx=6, **kwargs
         )
@@ -31,6 +42,14 @@ class ControlView3Axis(tk.LabelFrame):
         self.history = {ax: {"ref": deque([NAN] * max_history, maxlen=max_history),
                              "act": deque([NAN] * max_history, maxlen=max_history)}
                         for ax in ("X", "Y", "Z")}
+
+        # GUIDED recording: the whole GUIDED (+ the LAND after it) is kept, nothing scrolls away;
+        # it stays frozen on screen after the flight until the next GUIDED starts a new one
+        self.rec = {ax: {"ref": [], "act": []} for ax in ("X", "Y", "Z")}
+        self.rec_active = False
+        self.rec_t0 = 0.0
+        self.rec_t1 = 0.0
+        self.mode_source = _flight_mode
 
         self.canvases = {}
         self.active_popups = {}
@@ -152,15 +171,50 @@ class ControlView3Axis(tk.LabelFrame):
             pos_ref, pos_act = rx.get_control_data()
             self.update_position(pos_ref, pos_act)
 
+    def _update_recording(self, now: float):
+        """Start a new recording when GUIDED begins, keep it through LAND, freeze it after."""
+        try:
+            st = self.mode_source()
+        except Exception:
+            st = None
+        mode = st[1] if st and st[0] else None
+        if mode == GUIDED and not self.rec_active:
+            self.rec = {ax: {"ref": [], "act": []} for ax in ("X", "Y", "Z")}
+            self.rec_active, self.rec_t0 = True, now
+        elif self.rec_active and mode not in (GUIDED, LAND):
+            self.rec_active = False
+        if self.rec_active:
+            self.rec_t1 = now
+        n = len(self.rec["X"]["act"])
+        dur = self.rec_t1 - self.rec_t0
+        if self.rec_active:
+            title = f" 3-Axis: GRABANDO GUIDED {dur:.0f} s | X/Y err [cm]  Z altura vs pos_h [m] "
+        elif n:
+            title = f" 3-Axis: ultimo GUIDED ({dur:.0f} s, congelado) | X/Y err [cm]  Z altura vs pos_h [m] "
+        else:
+            title = TITLE_LIVE
+        if self.cget("text") != title:
+            self.config(text=title)
+
+    def _series(self, axis: str):
+        """What is drawn: the GUIDED recording if there is one, else the live 15 s window."""
+        if self.rec[axis]["act"]:
+            return self.rec[axis]["ref"], self.rec[axis]["act"]
+        return list(self.history[axis]["ref"]), list(self.history[axis]["act"])
+
     def update_position(self, pos_ref: list, pos_act: list):
         """Añade vectores de telemetría y redibuja los canvas inline y popups."""
         if len(pos_ref) >= 3 and len(pos_act) >= 3:
+            self._update_recording(time.time())
             for idx, axis in enumerate(["X", "Y", "Z"]):
                 ref_val = float(pos_ref[idx])
                 act_val = float(pos_act[idx])
 
                 self.history[axis]["ref"].append(ref_val)
                 self.history[axis]["act"].append(act_val)
+                if self.rec_active:
+                    self.rec[axis]["ref"].append(ref_val)
+                    self.rec[axis]["act"].append(act_val)
 
                 # Renderizar inline canvas
                 self._render_axis_canvas(self.canvases[axis], axis)
@@ -187,8 +241,9 @@ class ControlView3Axis(tk.LabelFrame):
             w = 680 if is_expanded else 300
             h = 300 if is_expanded else 65
 
-        ref_data = list(self.history[axis]["ref"])
-        act_data = list(self.history[axis]["act"])
+        ref_data, act_data = self._series(axis)
+        step = max(1, len(act_data) // max(1, int(w)))     # long recordings: ~1 point per pixel
+        ref_data, act_data = ref_data[::step], act_data[::step]
 
         finite = [v for v in ref_data + act_data if not math.isnan(v)]
         pad = 2.0 if AXIS_INFO[axis][1] == "cm" else 0.05
@@ -203,7 +258,7 @@ class ControlView3Axis(tk.LabelFrame):
                 min_val, max_val = mid - 0.15, mid + 0.15
 
         range_val = max_val - min_val
-        dx = w / (self.max_history - 1)
+        dx = w / max(1, len(act_data) - 1)
 
         # Grilla de fondo
         y_divs = 8 if is_expanded else 4
