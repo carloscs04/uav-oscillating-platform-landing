@@ -62,6 +62,7 @@ class PrecLandLogger:
         self._last_key = None
         self._last_write = 0.0
         self._rows: List[dict] = []
+        self.plots = True                   # figure (png) when a log with GUIDED closes
 
     def process_packets(self, packets: Dict[str, Any], fresh=None, now: Optional[float] = None):
         now = time.time() if now is None else now
@@ -168,6 +169,12 @@ class PrecLandLogger:
         except Exception as e:
             print(f"[PLND_LOGGER] summary failed: {e}")
         print(f"[PLND_LOGGER] Saved {len(self._rows)} rows -> {self._path}")
+        if self.plots and any(r.get("mode") == "GUIDED" for r in self._rows):
+            try:                            # MATLAB-style figure, ground station only
+                from ground_station.utils.flight_plots import plot_async
+                plot_async(self._path)
+            except Exception as e:
+                print(f"[PLND_LOGGER] plots failed: {e}")
 
     @staticmethod
     def summarize(rows: List[dict]) -> str:

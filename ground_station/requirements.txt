@@ -1,0 +1,2 @@
+# Ground station PC only (not needed on the Pi)
+matplotlib>=3.5
