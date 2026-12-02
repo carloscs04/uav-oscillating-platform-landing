@@ -98,3 +98,6 @@ optical_flow:
   swap_xy: true
   invert_x: true
   invert_y: false
+  # TEST 2026-12-02: least-squares zoom/rotation removal (commit c52dc48) off. flowtest
+  # roll-only gave flowX corr 0.45 (flowY 1.00); last good flowtest (11-26) was before c52dc48.
+  remove_divergence: false
