@@ -28,6 +28,7 @@ class OpticalFlowEstimator:
         focal_scale: float = 1.0,
         principal_px: Optional[Tuple[float, float]] = None,
         remove_divergence: bool = True,
+        deband_rows: bool = True,
     ):
         self.native_w = max(1, int(native_resolution[0]))
         self.native_h = max(1, int(native_resolution[1]))
@@ -53,6 +54,7 @@ class OpticalFlowEstimator:
         else:
             self.cx_w, self.cy_w = self.work_w / 2.0, self.work_h / 2.0
         self.remove_divergence = bool(remove_divergence)
+        self.deband_rows = bool(deband_rows)
 
         self._prev_gray: Optional[np.ndarray] = None
         self._prev_pts: Optional[np.ndarray] = None
@@ -98,6 +100,17 @@ class OpticalFlowEstimator:
         }
 
     @staticmethod
+    def deband(gray: np.ndarray) -> np.ndarray:
+        """Removes horizontal brightness bands: lamp flicker (mains 100/120 Hz) seen by a rolling
+        shutter. The bands stay still in the image while the floor moves, so the tracker followed
+        their edges whenever the image moved VERTICALLY (= drone roll with swap_xy): 2026-12-02
+        flowrec under room lights, roll read 0.08x the real image motion (pitch 0.90x), LOITER
+        nearly blind sideways. Subtracting each row's median: roll 0.98x, pitch 0.98x."""
+        x = gray.astype(np.float32)
+        rows = np.median(x, axis=1, keepdims=True)
+        return np.clip(x - rows + float(np.median(rows)), 0, 255).astype(np.uint8)
+
+    @staticmethod
     def translation_without_zoom(pts, deltas, cx, cy, min_spread_px: float = 6.0):
         """Image motion at the optical centre, without the zoom (height change) and roll about it.
 
@@ -128,6 +141,8 @@ class OpticalFlowEstimator:
             return None
 
         resized = cv2.resize(gray_frame, (self.work_w, self.work_h), interpolation=cv2.INTER_AREA)
+        if self.deband_rows:
+            resized = self.deband(resized)
         small = self._clahe.apply(resized)
 
         if self._prev_gray is None or self._prev_stamp is None:

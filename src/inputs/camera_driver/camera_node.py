@@ -252,6 +252,7 @@ class CameraNode:
             invert_y=bool(flow_cfg.get("invert_y", False)),
             principal_px=principal,
             remove_divergence=bool(flow_cfg.get("remove_divergence", True)),
+            deband_rows=bool(flow_cfg.get("deband_rows", True)),
         )
 
         acfg = self.config["aruco"]
