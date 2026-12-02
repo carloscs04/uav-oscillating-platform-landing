@@ -104,6 +104,10 @@ class SenderParams:
     pos_lost_s: float = 0.3     # pad not seen this long (after it was seen): lost
     pos_lost_climb: float = 0.05  # ...then climb this fast in the EKF frame to see it again, m/s
     pos_lost_climb_max: float = 0.25  # ...at most this above where it was lost, m. No lidar height
+    pos_min_h: float = 0.35     # without the pad in view the lidar still guards the bottom: below
+                                # this height the target only goes UP (pos_vz_max). 19:59 (condor):
+                                # pad lost at 49 cm, the climb in the baro/EKF frame still sank to
+                                # 18 cm. A lidar seeing the floor past the table reads more: no effect
                                 # meanwhile: 17:58 the pad was lost 9 s at 0.37 m, the drone drifted
                                 # off it, z kept following the lidar and it sank to 0.20 m
     pos_ff_gain: float = 0.8    # platform vertical speed feed-forward: the target also moves at
@@ -488,7 +492,18 @@ class GuidedSender:
         # target went down 15-20 cm/s, 60 cm in 3.5 s until the pilot switched to LOITER)
         unseen = not (pt.get("detected") and pt.get("follow"))
         if lost or unseen:
-            pass
+            if (h is not None and h_t is not None and now - h_t <= p.law_max_age_s
+                    and float(h) < p.pos_min_h):
+                up = min(p.pos_min_h - float(h), p.pos_vz_max * dt)
+                ps["d"] = min(ps["d"], d) - up          # from where it is now, only upward
+                if ps.get("lost_d") is not None:
+                    ps["lost_d"] = min(ps["lost_d"], ps["d"] + p.pos_lost_climb_max)
+                if not ps.get("low_warned"):
+                    ps["low_warned"] = True
+                    self._log(f"POSITION HOLD: no pad and lidar {float(h) * 100:.0f} cm < "
+                              f"{p.pos_min_h * 100:.0f} cm: climbing on the lidar", "WARN")
+            else:
+                ps["low_warned"] = False
         elif h is not None and h_t is not None and now - h_t <= self.p.law_max_age_s:
             if self.pos_down is not None:    # soft descent: lower the height above the pad
                 exy = ls.get("err_m")

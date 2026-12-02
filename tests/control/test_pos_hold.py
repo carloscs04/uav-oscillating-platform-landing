@@ -319,6 +319,22 @@ def test_pos_refused_out_of_range():
     assert not ok and "height" in why
 
 
+def test_pos_pad_lost_low_lidar_climbs_not_sinks():
+    # 19:59 condor: pad lost at 49 cm, the EKF/baro frame drifted and the drone sank to 18 cm
+    mav, vis, s = setup(d=-0.5, h=0.45)
+    s.select("pos", 0.60)
+    t = time.monotonic()
+    see_pad(vis, 0.0, 0.0, stamp=1.0)
+    s.tick(now=t)
+    vis.pt["detected"] = False
+    for i in range(1, 21):                           # 2 s, EKF d stays -0.5, lidar says 20 cm
+        vis.ls["h_m"], vis.ls["t"] = 0.20, t + 0.1 * i
+        s.tick(now=t + 0.1 * i)
+    d_end = mav.pos[-1][2]
+    assert d_end < -0.5 - 0.25                       # target well above where the EKF is
+    assert d_end >= -0.5 - 0.15 - 2.0 * s.p.pos_vz_max - 1e-6
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
