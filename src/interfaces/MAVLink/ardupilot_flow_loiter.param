@@ -112,7 +112,9 @@ PSC_NE_VEL_P,1.8
 # 15-30 cm/s with only ~1 deg of correction (LOITER too: 20 cm, 25 cm/s) -> I 0.25 -> 0.5. Worse -> 0.25
 # 21:11 vector with 0.5: xy rms 12.1 -> 8.3 cm, EKF-target rms 13.2 -> 8.4 cm, side speed 20 -> 10.6 cm/s,
 # marker seen 87 -> 97 %, no faster oscillation -> 0.75. Worse (faster wobble) -> back to 0.5
-PSC_NE_VEL_I,0.75
+# 0.75 flown twice (21:20 albatross, 21:28 vortex): xy rms 9.3 / 9.5 cm, side speed 11.5 / 14.2 cm/s,
+# vs 0.5 (21:11 vector) 8.3 cm and 10.6 cm/s -> no gain, a bit livelier: back to 0.5
+PSC_NE_VEL_I,0.5
 PSC_NE_VEL_D,0.25
 
 # --- Precision landing (PLND) with the Pi camera, LAND mode (the pilot selects LAND) ---
