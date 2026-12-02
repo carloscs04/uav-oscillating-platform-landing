@@ -2,6 +2,7 @@
 
 import time
 import tkinter as tk
+from tkinter import messagebox
 from ground_station.utils.colors import BG_CARD, FG_CYAN
 from ground_station.receivers.nodes.master_rx import MasterReceiver
 from ground_station.receivers.nodes.vision_rx import VisionReceiver
@@ -40,9 +41,11 @@ class ActionsView(tk.LabelFrame):
         btn_grid = tk.Frame(self, bg=BG_CARD)
         btn_grid.pack(anchor="w", padx=10)
 
-        b_style = {"font": ("Helvetica", 9, "bold"), "bd": 0, "padx": 10, "pady": 6, "cursor": "hand2"}
+        # takefocus=0: a focused Tk button fires on the SPACE key; flight buttons only by mouse click
+        b_style = {"font": ("Helvetica", 9, "bold"), "bd": 0, "padx": 10, "pady": 6, "cursor": "hand2",
+                   "takefocus": 0}
         a_style = {"font": ("Helvetica", 9, "bold"), "bd": 0, "padx": 6, "pady": 0, "cursor": "hand2",
-                   "bg": "#37474f", "fg": "white"}
+                   "bg": "#37474f", "fg": "white", "takefocus": 0}
         col = 0
 
         def put(widget, padx=(0, 5)):
@@ -186,7 +189,19 @@ class ActionsView(tk.LabelFrame):
 
     def cmd_hold(self):
         if self._live_stage == "pos":
-            self._dispatch_to_master("poshold off", "[TX] HOLD OFF: zero velocity; leave GUIDED (LOITER) to fly by hand.")
+            # 2026-12-02 21:33 aeris: a click meant for SOFT LAND (next to it) hit HOLD and turned the
+            # hold off 8 s in; the drone then sat at zero velocity, not following the pad, and drifted.
+            # Turning it off now needs a confirmation; LOITER (RC or button) is the normal way out.
+            if not messagebox.askyesno(
+                    "HOLD is running",
+                    "Turn POSITION HOLD OFF?\n\nThe drone stops following the pad and only holds zero "
+                    "velocity in GUIDED.\nTo fly by hand use LOITER instead.\n\n(For SOFT LAND press "
+                    "the SOFT LAND button.)",
+                    icon="warning", default="no", parent=self.winfo_toplevel()):
+                if self.controller and hasattr(self.controller, "_emit_log"):
+                    self.controller._emit_log("[HOLD] still running (HOLD OFF cancelled).")
+                return
+            self._dispatch_to_master("poshold off", "[TX] HOLD OFF (confirmed): zero velocity; leave GUIDED (LOITER) to fly by hand.")
         else:
             self._dispatch_to_master(f"poshold {self._hold_cm}", f"[TX] HOLD {self._hold_cm} cm over the pad (needs GUIDED).")
 
