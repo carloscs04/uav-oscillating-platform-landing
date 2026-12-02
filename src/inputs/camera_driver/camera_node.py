@@ -73,6 +73,10 @@ class CameraNode:
         self.model: Optional[CameraModel] = None
         self.tracker: Optional[TargetTracker] = None
         self.flow_estimator: Optional[OpticalFlowEstimator] = None
+        # 'flowrec' diagnostic: raw frames (320x180 gray) + flow output, saved to experiments/
+        self._rec_until = 0.0
+        self._rec = None
+        self.rec_last_path = None
 
         self.vision_enabled = False
         self._vision_lock = threading.Lock()
@@ -162,6 +166,40 @@ class CameraNode:
         }
 
     # ------------------------------------------------------------ internals
+    def start_flow_record(self, seconds: float) -> bool:
+        """Records the frames the flow sees (320x180 gray) and its output for `seconds`."""
+        if self._rec is not None:
+            return False
+        self._rec = {"img": [], "t": [], "rad": [], "q": []}
+        self._rec_until = time.monotonic() + float(seconds)
+        return True
+
+    def _flow_record(self, gray, stamp, res):
+        rec = self._rec
+        if rec is None:
+            return
+        if time.monotonic() > self._rec_until or len(rec["t"]) >= 1800:
+            self._rec = None
+            threading.Thread(target=self._flow_record_save, args=(rec,), daemon=True).start()
+            return
+        rec["img"].append(cv2.resize(gray, (320, 180), interpolation=cv2.INTER_AREA))
+        rec["t"].append(float(stamp))
+        rec["rad"].append((res["rad_x"], res["rad_y"], res["dt_s"]) if res else (np.nan, np.nan, np.nan))
+        rec["q"].append(int(res["quality"]) if res else -1)
+
+    def _flow_record_save(self, rec):
+        import os
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        folder = os.path.join(root, "experiments", "vision", "flowrec")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, time.strftime("flowrec_%Y%m%d_%H%M%S.npz"))
+        K = getattr(self.model, "K", None) if self.model is not None else None
+        np.savez_compressed(path, img=np.array(rec["img"], np.uint8), t=np.array(rec["t"]),
+                            rad=np.array(rec["rad"], float), q=np.array(rec["q"]),
+                            K=np.array(K if K is not None else np.zeros((3, 3)), float))
+        self.rec_last_path = path
+        print(f"[CAMERA_NODE] flowrec saved {len(rec['t'])} frames -> {path}", flush=True)
+
     def _set_link(self, camera: bool):
         setattr(self.camera_state, "connected", camera)
         setattr(self.vision_state, "connected", camera and self.vision_enabled)
@@ -658,6 +696,7 @@ class CameraNode:
             if self.flow_estimator is not None:
                 try:
                     flow_res = self.flow_estimator.update(gray, stamp)
+                    self._flow_record(gray, stamp, flow_res)
                     if flow_res is not None and hasattr(self.vision_state, "update_optical_flow"):
                         self.vision_state.update_optical_flow(
                             rad_x=flow_res["rad_x"],

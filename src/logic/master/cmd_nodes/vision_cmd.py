@@ -42,6 +42,8 @@ class VisionCLI(BaseNodeCLI):
                           "Allow going to a marker NOT in known_markers.yaml <yes|no|ask>", aliases=["fu"])
         self.register_cmd("markers", self.cmd_markers,
                           "List registered markers (priority order) [reload]", aliases=["known"])
+        self.register_cmd("flowrec", self.cmd_flowrec,
+                          "Record the frames the optical flow sees [seconds] (saved on the Pi, for analysis)")
         self.register_cmd("camlidar", self.cmd_camlidar,
                           "Hand test (disarmed): camera height (ArUco only) vs lidar, per marker [seconds, default 60] | stop",
                           aliases=["hcheck"])
@@ -387,6 +389,23 @@ class VisionCLI(BaseNodeCLI):
             self.log("    " + self._shadow_text(), "STATUS")
             time.sleep(0.5)
         self.log("arucowatch finished.", "OK")
+
+    def cmd_flowrec(self, args: List[str]) -> str:
+        drv = self.camera_driver
+        if drv is None or not hasattr(drv, "start_flow_record"):
+            self.log("No camera driver on this machine.", "ERROR")
+            return "FLOWREC_NO_CAMERA"
+        try:
+            seconds = max(3.0, min(40.0, float(args[0]) if args else 20.0))
+        except ValueError:
+            self.log("Usage: flowrec [seconds]", "ERROR")
+            return "FLOWREC_USAGE"
+        if not drv.start_flow_record(seconds):
+            self.log("flowrec already recording.", "WARN")
+            return "FLOWREC_BUSY"
+        self.log(f"flowrec {seconds:.0f} s: DISARMED, ~0.6 m over the floor. First half: tilt ONLY sideways "
+                 "(roll) +-15 deg, slowly. Second half: ONLY forward-back (pitch). Saved on the Pi.", "OK")
+        return "FLOWREC_STARTED"
 
     def cmd_camlidar(self, args: List[str]) -> str:
         """Records camera-only height and lidar height together (20 Hz) for every pad marker
