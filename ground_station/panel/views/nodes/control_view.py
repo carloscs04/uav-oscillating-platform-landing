@@ -1,5 +1,7 @@
 # File: ground_station/panel/views/nodes/control_view.py
 
+import math
+import time
 import tkinter as tk
 from collections import deque
 from ground_station.utils.colors import (
@@ -9,27 +11,26 @@ from ground_station.utils.colors import (
 )
 from ground_station.receivers.nodes.control_rx import ControlReceiver
 
+NAN = float("nan")
+# What each axis shows (ground station only: from the vision packets the Pi already sends)
+AXIS_INFO = {"X": ("err fwd", "cm"), "Y": ("err right", "cm"), "Z": ("altura", "m")}
+
 
 class ControlView3Axis(tk.LabelFrame):
     """3-Axis (X, Y, Z) Real-Time Trajectory Plotting with MATLAB Dark Grid styling and Inspector Popups."""
 
-    def __init__(self, parent, max_history: int = 80, control_rx=None, **kwargs):
+    def __init__(self, parent, max_history: int = 300, control_rx=None, **kwargs):
         super().__init__(
-            parent, text=" 3-Axis Trajectory Tracking (X, Y, Z) ",
+            parent, text=" 3-Axis: X err adelante [cm] | Y err derecha [cm] | Z altura vs pos_h [m] (15 s) ",
             font=("Helvetica", 10, "bold"), fg=FG_CYAN, bg=BG_CARD,
             bd=2, relief="groove", pady=6, padx=6, **kwargs
         )
         self.max_history = max_history
         self.control_rx = control_rx
 
-        self.history = {
-            "X": {"ref": deque([0.0] * max_history, maxlen=max_history),
-                  "act": deque([0.0] * max_history, maxlen=max_history)},
-            "Y": {"ref": deque([0.0] * max_history, maxlen=max_history),
-                  "act": deque([0.0] * max_history, maxlen=max_history)},
-            "Z": {"ref": deque([1.5] * max_history, maxlen=max_history),
-                  "act": deque([0.0] * max_history, maxlen=max_history)},
-        }
+        self.history = {ax: {"ref": deque([NAN] * max_history, maxlen=max_history),
+                             "act": deque([NAN] * max_history, maxlen=max_history)}
+                        for ax in ("X", "Y", "Z")}
 
         self.canvases = {}
         self.active_popups = {}
@@ -38,7 +39,7 @@ class ControlView3Axis(tk.LabelFrame):
             frame = tk.Frame(self, bg=BG_CARD)
             frame.pack(fill="x", pady=2)
 
-            lbl = tk.Label(frame, text=f"Axis {axis}", font=("Consolas", 9, "bold"), fg=FG_WHITE, bg=BG_CARD, width=6)
+            lbl = tk.Label(frame, text=AXIS_INFO[axis][0], font=("Consolas", 9, "bold"), fg=FG_WHITE, bg=BG_CARD, width=9)
             lbl.pack(side="left")
 
             canvas = tk.Canvas(frame, bg=BG_PLOT_CANVAS, height=65, highlightthickness=1, highlightbackground=COLOR_PLOT_AXIS)
@@ -108,8 +109,41 @@ class ControlView3Axis(tk.LabelFrame):
 
         win.protocol("WM_DELETE_WINDOW", _on_close)
 
+    def _vision_data(self):
+        """X/Y: pad error seen by the camera (ref 0, cm); Z: height above the pad vs the HOLD
+        reference pos_h (m). Gaps (NaN) while the marker is not seen. None = no vision data."""
+        try:
+            from ground_station.receivers.nodes.vision_rx import VisionReceiver
+        except Exception:
+            return None
+        vis = getattr(VisionReceiver, "_active_instance", None)
+        if vis is None:
+            return None
+        pt = vis.get_packet("pixel_target", {}) or {}
+        ls = vis.get_packet("landing_shadow", {}) or {}
+        if not pt and not ls:
+            return None
+        if time.time() - float(getattr(vis, "last_seen", 0.0) or 0.0) > 2.0:
+            return [NAN, NAN, NAN], [NAN, NAN, NAN]
+
+        def f(v):
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return NAN
+        det = bool(pt.get("detected"))
+        ef = 100 * f(pt.get("pad_fwd_m")) if det else NAN
+        er = 100 * f(pt.get("pad_right_m")) if det else NAN
+        h = f(pt.get("h_m")) if pt.get("h_m") is not None else f(ls.get("h_m"))
+        zref = f(ls.get("pos_h")) if ls.get("stage") == "pos" else NAN
+        return [0.0, 0.0, zref], [ef, er, h]
+
     def update_view(self):
-        """Consulta la telemetría del ControlReceiver y actualiza buffers."""
+        """Vision packets first (pad error and HOLD height); old control packets as fallback."""
+        data = self._vision_data()
+        if data is not None:
+            self.update_position(*data)
+            return
         rx = self.control_rx or getattr(ControlReceiver, "_active_instance", None)
         if rx is None:
             return
@@ -136,8 +170,9 @@ class ControlView3Axis(tk.LabelFrame):
                     popup = self.active_popups[axis]
                     if popup["window"].winfo_exists():
                         err = act_val - ref_val
+                        unit = AXIS_INFO[axis][1]
                         popup["stats_lbl"].config(
-                            text=f"Ref: {ref_val:+.2f} | Act: {act_val:+.2f} | Err: {err:+.2f}"
+                            text=f"Ref: {ref_val:+.2f} | Act: {act_val:+.2f} | Err: {err:+.2f} {unit}"
                         )
                         self._render_axis_canvas(popup["canvas"], axis, is_expanded=True)
 
@@ -155,11 +190,17 @@ class ControlView3Axis(tk.LabelFrame):
         ref_data = list(self.history[axis]["ref"])
         act_data = list(self.history[axis]["act"])
 
-        min_val = min(min(ref_data), min(act_data)) - 0.2
-        max_val = max(max(ref_data), max(act_data)) + 0.2
-        if max_val - min_val < 0.4:
-            max_val += 0.2
-            min_val -= 0.2
+        finite = [v for v in ref_data + act_data if not math.isnan(v)]
+        pad = 2.0 if AXIS_INFO[axis][1] == "cm" else 0.05
+        if axis in ("X", "Y"):          # error axes: symmetric, at least +-15 cm (camera view)
+            m = max([15.0] + [abs(v) + pad for v in finite])
+            min_val, max_val = -m, m
+        else:
+            min_val = (min(finite) if finite else 0.0) - pad
+            max_val = (max(finite) if finite else 1.0) + pad
+            if max_val - min_val < 0.3:
+                mid = (max_val + min_val) / 2
+                min_val, max_val = mid - 0.15, mid + 0.15
 
         range_val = max_val - min_val
         dx = w / (self.max_history - 1)
@@ -181,27 +222,29 @@ class ControlView3Axis(tk.LabelFrame):
             zero_y = h - ((0.0 - min_val) / range_val * h)
             canvas.create_line(0, zero_y, w, zero_y, fill=COLOR_PLOT_ZERO, width=1.5)
 
-        # Trayectoria Setpoint (Línea punteada roja)
-        ref_pts = []
-        for i, val in enumerate(ref_data):
-            x = i * dx
-            y = h - ((val - min_val) / range_val * h)
-            ref_pts.extend([x, y])
+        def segments(data):
+            """Polylines split at NaN (marker lost / no reference): gaps, not fake lines."""
+            seg = []
+            for i, val in enumerate(data):
+                if math.isnan(val):
+                    if len(seg) >= 4:
+                        yield seg
+                    seg = []
+                    continue
+                seg.extend([i * dx, h - ((val - min_val) / range_val * h)])
+            if len(seg) >= 4:
+                yield seg
 
-        if len(ref_pts) >= 4:
-            canvas.create_line(ref_pts, fill=COLOR_PLOT_REF, width=2.0 if is_expanded else 1.5, dash=(4, 3))
+        # Trayectoria Setpoint (Línea punteada roja)
+        for pts in segments(ref_data):
+            canvas.create_line(pts, fill=COLOR_PLOT_REF, width=2.0 if is_expanded else 1.5, dash=(4, 3))
 
         # Telemetría Real (Línea sólida verde)
-        act_pts = []
-        for i, val in enumerate(act_data):
-            x = i * dx
-            y = h - ((val - min_val) / range_val * h)
-            act_pts.extend([x, y])
-
-        if len(act_pts) >= 4:
-            canvas.create_line(act_pts, fill=COLOR_PLOT_ACT, width=2.5 if is_expanded else 2.0, smooth=True, splinesteps=12)
+        for pts in segments(act_data):
+            canvas.create_line(pts, fill=COLOR_PLOT_ACT, width=2.5 if is_expanded else 2.0)
 
         # Etiquetas de escala en ejes
         font_size = 9 if is_expanded else 7
-        canvas.create_text(8, 8, text=f"Max: {max_val:.2f}", fill=COLOR_PLOT_TEXT, font=("Consolas", font_size, "bold"), anchor="nw")
-        canvas.create_text(8, h - 8, text=f"Min: {min_val:.2f}", fill=COLOR_PLOT_TEXT, font=("Consolas", font_size, "bold"), anchor="sw")
+        unit = AXIS_INFO[axis][1]
+        canvas.create_text(8, 8, text=f"Max: {max_val:.2f} {unit}", fill=COLOR_PLOT_TEXT, font=("Consolas", font_size, "bold"), anchor="nw")
+        canvas.create_text(8, h - 8, text=f"Min: {min_val:.2f} {unit}", fill=COLOR_PLOT_TEXT, font=("Consolas", font_size, "bold"), anchor="sw")
