@@ -298,6 +298,23 @@ def test_pos_low_integral_works_outside_the_narrow_band():
     assert s2._pos["zi"] == 0.0
 
 
+def test_pos_too_low_climbs_back_faster_than_it_descends():
+    rates = []
+    for h in (0.33, 0.57):                                # 12 cm under / over 45 cm
+        mav, vis, s = setup(d=-1.0, h=h)
+        s.select("pos", 0.45)
+        t = time.monotonic()
+        see_pad(vis, 0.0, 0.0, stamp=1.0)
+        s.tick(now=t)
+        d0 = mav.pos[-1][2]
+        see_pad(vis, 0.0, 0.0, stamp=2.0)
+        vis.ls["t"] = t + 0.1
+        s.tick(now=t + 0.1)
+        rates.append(abs(mav.pos[-1][2] - d0) / 0.1)
+    assert rates[0] > 1.5 * rates[1]                      # up ~14 cm/s, down ~7 cm/s
+    assert rates[0] <= 0.15 + 1e-6                        # still capped at pos_vz_max
+
+
 def test_pos_pad_lost_climbs_and_ignores_lidar():
     mav, vis, s = setup(d=-0.5, h=0.40)
     s.select("pos", 0.40)

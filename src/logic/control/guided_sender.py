@@ -93,6 +93,11 @@ class SenderParams:
     pos_vz_max: float = 0.15    # the height target moves at most this fast, m/s
     pos_vz_gain: float = 0.6    # ...and at most this x |height error| (slows near the height:
                                 # 17:17 it overshot 40 cm to 29 cm twice at full 15 cm/s), 1/s
+    pos_vz_gain_low: float = 1.2  # ...but when too LOW climb back faster (only ever moves the target
+                                # UP, away from the table): 21:20 albatross sat 10-14 cm under 45 cm
+                                # for 6 s with the pad in view; near the table the baro/EKF height
+                                # creeps up 2-4 cm/s against the lidar and 0.6 x 12 cm = 7 cm/s
+                                # barely beat it, 1/s
     pos_vz_min: float = 0.02    # but never slower than this, m/s
     pos_down_rate: float = 0.03  # soft descent: the height above the PAD drops this fast, m/s
                                 # (relative to the pad: a rising table is followed, never hit)
@@ -546,7 +551,8 @@ class GuidedSender:
             ff = 0.0 if abs(vp) < p.pos_ff_dead else max(-p.pos_ff_max, min(p.pos_ff_max, p.pos_ff_gain * vp))
             ps["d"] -= ff * dt                # platform rising -> target up with it
             want = d + (err if abs(err) > p.pos_z_deadband else 0.0) + ps["zi"]
-            vz = min(p.pos_vz_max, max(p.pos_vz_min, p.pos_vz_gain * abs(err)))
+            gain = p.pos_vz_gain_low if err < 0 else p.pos_vz_gain
+            vz = min(p.pos_vz_max, max(p.pos_vz_min, gain * abs(err)))
             step = vz * dt
             ps["d"] += max(-step, min(step, want - ps["d"]))
         else:
