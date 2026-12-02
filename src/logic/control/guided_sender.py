@@ -100,7 +100,10 @@ class SenderParams:
                                 # (20 until 17:58, 30 until 20:43: below ~0.45 m the Pi xy hold swings
                                 # +-10 cm and lost the pad at 0.32 m, then drifted off the table; LAND+PLND
                                 # did 0.4-0.2 m at 2 cm mean in 20:33, so it takes over from 45 cm)
-    pos_down_err: float = 0.05  # ...and descends only while the pad xy error is below this, m
+    pos_down_err: float = 0.08  # ...and descends only while the pad xy error is below this, m
+                                # (5 until 20:12: the HOLD xy swing kept the error 6-13 cm, the
+                                # target crawled 60 -> 52 cm in 12 s; at 50 cm the marker is lost
+                                # only past ~11 cm sideways)
     pos_lost_s: float = 0.3     # pad not seen this long (after it was seen): lost
     pos_lost_climb: float = 0.05  # ...then climb this fast in the EKF frame to see it again, m/s
     pos_lost_climb_max: float = 0.25  # ...at most this above where it was lost, m. No lidar height
@@ -124,6 +127,8 @@ class SenderParams:
     pos_z_i_max: float = 0.25   # integral limit, m
     pos_z_i_band: float = 0.05  # integrate only when this close to the height (16:53: poshold 40
                                 # from 1.25 m wound up during the descent and it sank to 0.20 m), m
+    pos_z_i_band_low: float = 0.15  # ...but when too LOW integrate up to this far: winding up only
+                                # pushes up (20:12: sat 7-12 cm under 60 cm for 9 s, outside 5 cm)
     pos_pad_max_age_s: float = 1.0  # pad estimate older than this: keep the last target
     pos_max_offset_m: float = 0.50  # never put the xy target farther than this from the drone, m
     pos_xy_rate: float = 0.06   # after the first pad fix the xy target moves at most this fast
@@ -512,7 +517,9 @@ class GuidedSender:
                 elif exy is None or float(exy) > p.pos_down_err:
                     note = f"pad error {'--' if exy is None else f'{float(exy) * 100:.0f}'} cm: holding height"
                 else:
-                    self.pos_h = max(self.pos_down, self.pos_h - p.pos_down_rate * dt)
+                    # already below the ramp (20:12: h 40-50 cm while pos_h sat at 55-60): take the
+                    # measured height, so the descent never pulls the drone back up first
+                    self.pos_h = max(self.pos_down, min(self.pos_h - p.pos_down_rate * dt, float(h)))
                     note = "descending"
                 if note != getattr(self, "_pos_down_note", None):
                     self._pos_down_note = note
@@ -520,7 +527,8 @@ class GuidedSender:
                         self._log(f"SOFT DESCENT: {note}", "OK" if note.startswith("at ") else "WARN")
             err = float(h) - self.pos_h      # + = too high -> target further down
             descending = self.pos_down is not None and self.pos_h > self.pos_down + 1e-6
-            if abs(err) < p.pos_z_i_band and not descending:
+            band = p.pos_z_i_band_low if err < 0 else p.pos_z_i_band
+            if abs(err) < band and not descending:
                 ps["zi"] = max(-p.pos_z_i_max, min(p.pos_z_i_max, ps["zi"] + p.pos_z_ki * err * dt))
             # platform vertical speed (up +): its EKF altitude is -d - h, per new camera height
             if h_t != ps.get("h_t"):

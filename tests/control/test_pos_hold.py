@@ -265,6 +265,39 @@ def test_pos_soft_descent_waits_for_centre():
     assert s.pos_down is None
 
 
+def test_pos_soft_descent_takes_measured_height_when_already_low():
+    # 20:12 glide: h 0.40-0.50 m while pos_h sat at 0.55-0.60, the descent never caught up
+    mav, vis, s = setup(d=-1.0, h=0.47)
+    s.select("pos", 0.60)
+    s.tick(now=time.monotonic())
+    s.pos_descend(0.45)
+    vis.ls["err_m"] = 0.06                                # under the new 8 cm gate
+    t = time.monotonic()
+    vis.ls["t"] = t + 0.1
+    s.tick(now=t + 0.1)
+    assert abs(s.pos_h - 0.47) < 1e-6                     # jumped to where it is, not 0.597
+
+
+def test_pos_low_integral_works_outside_the_narrow_band():
+    mav, vis, s = setup(d=-1.0, h=0.50)                   # 10 cm under 60: too low
+    s.select("pos", 0.60)
+    t = time.monotonic()
+    see_pad(vis, 0.0, 0.0, stamp=1.0)
+    for i in range(20):
+        see_pad(vis, 0.0, 0.0, stamp=1.0 + i)
+        vis.ls["t"] = t + 0.1 * i
+        s.tick(now=t + 0.1 * i)
+    assert s._pos["zi"] < -0.04                           # integrating upward
+    mav2, vis2, s2 = setup(d=-1.0, h=0.70)                # 10 cm too HIGH: no integral (windup guard)
+    s2.select("pos", 0.60)
+    see_pad(vis2, 0.0, 0.0, stamp=1.0)
+    for i in range(10):
+        see_pad(vis2, 0.0, 0.0, stamp=1.0 + i)
+        vis2.ls["t"] = t + 0.1 * i
+        s2.tick(now=t + 0.1 * i)
+    assert s2._pos["zi"] == 0.0
+
+
 def test_pos_pad_lost_climbs_and_ignores_lidar():
     mav, vis, s = setup(d=-0.5, h=0.40)
     s.select("pos", 0.40)
