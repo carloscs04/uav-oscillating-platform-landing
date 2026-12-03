@@ -68,16 +68,15 @@ Wiring and Pi setup notes: [Integration.md](Integration.md).
 ├── tools/                   Setup scripts, Pi updater, simulation and debugging tools
 ├── firmware/esp32/          ESP32 firmware that moves the oscillating platform (web page + OTA)
 ├── experiments/             Recorded flights and vision logs (CSV, events, plots)
-├── docs/                    Design notes and hand-offs
+├── docs/                    Project context guide and ArUco exploration notebook
 ├── ros2_ws/                 ROS 2 Jazzy packages (earlier simulation setup)
-└── notebooks/               ArUco exploration
 ```
 
 ## Getting started
 
 ### Raspberry Pi (onboard)
 
-Follow [tools/setup/raspberry_pi/README.md](tools/setup/raspberry_pi/README.md). It clones the repo, creates the Python environment and installs the `drone` systemd service, which runs `src/main.py` at boot.
+Follow [tools/setup/raspberry_pi/README.md](tools/setup/raspberry_pi/README.md). It clones the repo and creates the Python environment; on the drone `src/main.py` runs at boot as the `uav-opl` systemd service.
 
 To run it by hand:
 
@@ -108,7 +107,7 @@ Every armed flight is recorded automatically on the ground station:
 
 ```bash
 pip install pytest
-pytest tests/unit tests/control tests/vision
+pytest tests/control tests/vision
 ```
 
 ## Safety
