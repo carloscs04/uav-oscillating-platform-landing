@@ -34,3 +34,6 @@ configs/*.env
 *.log
 # Flight and vision event logs are data the team shares: keep them
 !experiments/**/*.log
+
+# ESP32 firmware WiFi passwords (copy secrets.example.h to secrets.h)
+firmware/**/secrets.h

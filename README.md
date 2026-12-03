@@ -66,6 +66,7 @@ Wiring and Pi setup notes: [Integration.md](Integration.md).
 ├── ground_station/          Laptop panel: telemetry, video, mission buttons, flight logs and plots
 ├── tests/                   Unit, vision, control, SIL and HIL tests
 ├── tools/                   Setup scripts, Pi updater, simulation and debugging tools
+├── firmware/esp32/          ESP32 firmware that moves the oscillating platform (web page + OTA)
 ├── experiments/             Recorded flights and vision logs (CSV, events, plots)
 ├── docs/                    Design notes and hand-offs
 ├── ros2_ws/                 ROS 2 Jazzy packages (earlier simulation setup)
