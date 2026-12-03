@@ -1,0 +1,10 @@
+duration 24.6 s, 521 rows
+marker lost 8 times
+phase      time_s  h_range_m      err_mean_cm  err_max_cm  swings/s  v_cmd_max_cm/s
+ALIGN         9.8  0.46-0.85             12.5        33.2      0.61            21.7
+FINAL        14.8  0.38-0.60              7.6        15.8      0.74             8.1
+time by height: 0.3-0.4: 0.4 s (err mean 9.6 cm), 0.4-0.7: 17.7 s (err mean 9.1 cm), 0.7-up: 1.1 s (err mean 18.8 cm)
+committed at h 0.517 m, err 0.038 m, t 9.79 s
+notes: waiting x275, lost x20, lost low x18, no target x10
+last seen: h 0.401 m, err 0.084 m (fwd 0.054, right 0.065), phase FINAL
+end phase FINAL, note 'lost: brake'

@@ -1,0 +1,11 @@
+duration 39.5 s, 750 rows
+marker lost 12 times
+phase      time_s  h_range_m      err_mean_cm  err_max_cm  swings/s  v_cmd_max_cm/s
+ALIGN         0.0  0.69-0.69              2.8         2.8      0.00             4.7
+DESCEND       1.9  0.66-0.73             10.1        16.7      0.00             8.0
+FINAL        37.5  0.30-0.79              7.7        18.8      0.83             8.1
+time by height: 0.2-0.3: 0.1 s (err mean 7.6 cm), 0.3-0.4: 1.7 s (err mean 5.1 cm), 0.4-0.7: 23.1 s (err mean 7.6 cm), 0.7-up: 2.2 s (err mean 12.4 cm)
+committed at h 0.649 m, err 0.088 m, t 1.96 s
+notes: waiting x611, lost low x58, lost x50, error > pause x15, settling x13
+last seen: h 0.42 m, err 0.056 m (fwd -0.008, right -0.055), phase FINAL
+end phase FINAL, note 'waiting: error 5.6 cm (in 0.7 s 24.1 cm) > 3.0 cm, not descending'

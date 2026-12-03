@@ -1,0 +1,10 @@
+duration 36.1 s, 707 rows
+marker lost 11 times
+phase      time_s  h_range_m      err_mean_cm  err_max_cm  swings/s  v_cmd_max_cm/s
+ALIGN        20.5  0.35-1.42             14.9        48.7      0.63            30.1
+FINAL        15.5  0.32-0.58              7.7        17.0      0.77             8.1
+time by height: 0.3-0.4: 4.1 s (err mean 5.3 cm), 0.4-0.7: 15.6 s (err mean 9.2 cm), 0.7-up: 6.1 s (err mean 23.7 cm)
+committed at h 0.339 m, err 0.047 m, t 20.54 s
+notes: waiting x268, lost x43, no target x39, lost low x16
+last seen: h 0.577 m, err 0.141 m (fwd 0.029, right -0.138), phase FINAL
+end phase FINAL, note 'lost low: climbing to see it again'

@@ -1,0 +1,10 @@
+duration 30.2 s, 424 rows
+marker lost 9 times
+phase      time_s  h_range_m      err_mean_cm  err_max_cm  swings/s  v_cmd_max_cm/s
+ALIGN        26.8  0.29-1.32             15.1        41.6      0.41            30.1
+SEARCH        3.5  -                        -           -      0.00             0.0
+time by height: 0.2-0.3: 0.0 s (err mean 14.1 cm), 0.4-0.7: 11.2 s (err mean 11.8 cm), 0.7-up: 4.8 s (err mean 23.1 cm)
+asked to climb for 0.9 s: lidar changed +3.4 cm
+notes: no target x42, lost x17
+last seen: h 0.821 m, err 0.297 m (fwd -0.172, right 0.242), phase ALIGN
+end phase ALIGN, note 'no target'
