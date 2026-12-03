@@ -1,7 +1,8 @@
 # file: ground_station/utils/flight_plots.py
 """MATLAB-style figure of a precision-landing / POSITION HOLD log (the _plnd.csv), made on the
 GROUND STATION only (nothing runs on the Pi). PrecLandLogger calls plot_async() when a log that
-contains GUIDED closes: the figure is saved as <csv>.png next to the csv and opened.
+contains GUIDED closes: the figure is saved as <csv>.png next to the csv and opened, plus a
+second X / Y figure <csv>_xy.png (make_xy_figure).
 
 By hand, also for older flights:
     python -m ground_station.utils.flight_plots experiments/flights/<date>/<flight>/..._plnd.csv [--no-show]
@@ -105,6 +106,174 @@ def track_error(d):
     return ([100 * (a - b) for a, b in zip(fn, tn)], [100 * (a - b) for a, b in zip(fe, te)])
 
 
+def _shade(ax, t, modes, det, lost=True):
+    """Mode background (+ grey where the marker was lost), grid, x limits."""
+    for lab, a, b in _spans(t, modes):
+        ax.axvspan(a, b, color=MODE_COLORS.get(lab, "#F2F2F2"), zorder=0, lw=0)
+    if lost:
+        for lab, a, b in _spans(t, [v == 1 for v in det]):
+            if not lab:
+                ax.axvspan(a, b, color="#BBBBBB", alpha=0.5, zorder=0.5, lw=0)
+    ax.grid(True, color="#CCCCCC", lw=0.6)
+    ax.set_xlim(t[0], t[-1])
+    ax.tick_params(labelsize=8)
+
+
+def axis_stats(t, v, hyst=1.0):
+    """rms / max |v| / peak-to-peak (cm) and the mean oscillation period (s) of one axis error.
+    The period comes from the sign changes of (v - mean) with a hysteresis of hyst cm."""
+    pts = [(ti, x) for ti, x in zip(t, v) if not math.isnan(x)]
+    if len(pts) < 10:
+        return None
+    xs = [x for _, x in pts]
+    m = sum(xs) / len(xs)
+    s = {"mean": m, "rms": math.sqrt(sum(x * x for x in xs) / len(xs)),
+         "max": max(abs(x) for x in xs), "p2p": max(xs) - min(xs), "period": math.nan}
+    side, flips = 0, []
+    for ti, x in pts:
+        new = 1 if x - m > hyst else -1 if x - m < -hyst else side
+        if side and new != side:
+            flips.append(ti)
+        side = new
+    if len(flips) >= 3:
+        s["period"] = 2 * (flips[-1] - flips[0]) / (len(flips) - 1)
+    return s
+
+
+def make_xy_figure(path: str, out_png: Optional[str] = None) -> str:
+    """Second figure, X / Y only (X = forward, Y = right, as in the 3-Axis view): per axis the
+    camera error vs the reference 0 and the velocity + tilt that move the drone on that axis,
+    the path seen from above, the Pixhawk EKF position vs the Pi target (north / east) and
+    per-axis numbers. Saved as <csv>_xy.png; the main figure is unchanged."""
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    d = load(path)
+    if not d.get("t"):
+        raise ValueError("empty log")
+    t = d["t"]
+    modes = [" ".join(x for x in (m, s) if x) for m, s in zip(d["mode"], d["stage"])]
+    pos = [m == "GUIDED pos" for m in modes]
+    fig = Figure(figsize=(15, 15), dpi=100, facecolor="white")
+    FigureCanvasAgg(fig)
+    fig.suptitle(os.path.basename(path) + "  -  seguimiento en X (adelante) y Y (derecha)",
+                 fontsize=12, fontweight="bold")
+    axs = fig.subplots(4, 2)
+    ex = [100 * v for v in _col(d, "e_fwd")]
+    ey = [100 * v for v in _col(d, "e_right")]
+    axis_def = (("X", "adelante", ex, "fc_fwd", "pitch", C[0]),
+                ("Y", "derecha", ey, "fc_right", "roll", C[1]))
+
+    # rows 1-2: per axis error vs reference, and the velocity / tilt that drive that axis
+    for row, (name, word, e, vk, ak, col) in enumerate(axis_def):
+        ax = axs[row][0]
+        _shade(ax, t, modes, d["det"])
+        ax.axhspan(-8, 8, color=C[4], alpha=0.12, zorder=0.6, lw=0)
+        ax.plot(t, [0.0] * len(t), color="k", lw=1.2, ls="--", label="referencia (pad) = 0")
+        ax.plot(t, e, color=col, lw=1.4, label=f"error {name} (camara)")
+        ax.set_ylabel(f"{name} [cm]")
+        ax.set_title(f"Eje {name} ({word}): error al pad vs referencia (verde = +-8 cm)", fontsize=10)
+        ax.legend(fontsize=7, loc="upper right")
+
+        ax = axs[row][1]
+        _shade(ax, t, modes, d["det"], lost=False)
+        ax.plot(t, [100 * v for v in _col(d, vk)], color=col, lw=1.1, label=f"velocidad {name}")
+        ax.axhline(0, color="k", lw=0.6)
+        ax.set_ylabel(f"v {name} [cm/s]")
+        ax2 = ax.twinx()
+        ax2.plot(t, _col(d, ak), color=C[3], lw=0.9, alpha=0.8, label=ak)
+        ax2.set_ylabel(f"{ak} [deg]", fontsize=8)
+        ax2.tick_params(labelsize=8)
+        ax.set_title(f"Eje {name}: velocidad del Pixhawk y {ak} (lo que lo mueve en {name})", fontsize=10)
+        h1, l1 = ax.get_legend_handles_labels()
+        h2, l2 = ax2.get_legend_handles_labels()
+        ax.legend(h1 + h2, l1 + l2, fontsize=7, loc="upper right")
+
+    # row 3 left: path seen from above (GUIDED pos), as a line with start / end
+    ax = axs[2][0]
+    pts = [(y, x, ti) for x, y, ti, p in zip(ex, ey, t, pos) if p and not (math.isnan(x) or math.isnan(y))]
+    if pts:
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], color="#999999", lw=0.6, zorder=1)
+        sc = ax.scatter([p[0] for p in pts], [p[1] for p in pts], c=[p[2] for p in pts],
+                        cmap="viridis", s=7, zorder=2)
+        fig.colorbar(sc, ax=ax).set_label("t [s]", fontsize=8)
+        ax.plot(pts[0][0], pts[0][1], "o", color=C[4], ms=9, mec="k", zorder=3, label="inicio")
+        ax.plot(pts[-1][0], pts[-1][1], "s", color=C[6], ms=9, mec="k", zorder=3, label="fin")
+        ax.legend(fontsize=7, loc="upper right")
+    for r, col in ((5, C[4]), (8, C[6]), (15, "#999999")):
+        th = [i * 2 * math.pi / 100 for i in range(101)]
+        ax.plot([r * math.cos(a) for a in th], [r * math.sin(a) for a in th], color=col, lw=0.8, ls="--")
+    ax.axhline(0, color="k", lw=0.5)
+    ax.axvline(0, color="k", lw=0.5)
+    ax.set_aspect("equal", adjustable="datalim")
+    ax.set_xlabel("Y derecha [cm]")
+    ax.set_ylabel("X adelante [cm]")
+    ax.set_title("Recorrido visto desde arriba en POSITION HOLD (pad en 0,0)", fontsize=10)
+    ax.grid(True, color="#CCCCCC", lw=0.6)
+    ax.tick_params(labelsize=8)
+
+    # row 3 right: per-axis numbers
+    ax = axs[2][1]
+    ax.axis("off")
+    tp = [ti for ti, p in zip(t, pos) if p]
+    lines = []
+    if tp:
+        lines.append(f"POSITION HOLD {tp[-1] - tp[0]:.1f} s (solo GUIDED pos)")
+        lines.append("")
+        lines.append("eje            rms    max   pico-pico  sesgo  periodo")
+        for name, word, e, *_ in axis_def:
+            s = axis_stats(tp, [v for v, p in zip(e, pos) if p])
+            if s:
+                per = "  -  " if math.isnan(s["period"]) else f"{s['period']:4.1f} s"
+                lines.append(f"{name} {word:<9} {s['rms']:5.1f}  {s['max']:5.1f}   {s['p2p']:6.1f}"
+                             f"   {s['mean']:+5.1f}   {per}")
+        lines.append("(cm; sesgo = promedio, el dron queda corrido a ese lado)")
+        sx = axis_stats(tp, [v for v, p in zip(ex, pos) if p])
+        sy = axis_stats(tp, [v for v, p in zip(ey, pos) if p])
+        if sx and sy:
+            lines.append("")
+            if sx["rms"] > 1.5 * sy["rms"]:
+                lines.append("-> el meneo es sobre todo en X (adelante/atras, pitch)")
+            elif sy["rms"] > 1.5 * sx["rms"]:
+                lines.append("-> el meneo es sobre todo en Y (lados, roll)")
+            else:
+                lines.append("-> el meneo es parecido en X y en Y")
+        fq = [q for q, p in zip(_col(d, "flow_q"), pos) if p and not math.isnan(q)]
+        if fq:
+            low = 100 * sum(1 for q in fq if q < 100) / len(fq)
+            lines.append(f"calidad del flujo: media {sum(fq) / len(fq):.0f}, {low:.0f}% del tiempo < 100")
+    else:
+        lines.append("este log no tiene POSITION HOLD (GUIDED pos)")
+    ax.text(0.0, 1.0, "\n".join(lines), va="top", ha="left", family="monospace", fontsize=10,
+            transform=ax.transAxes)
+
+    # row 4: EKF position vs the Pi target, north and east, around the first target
+    fn, fe, tn, te = (_col(d, k) for k in ("fc_n", "fc_e", "tgt_n", "tgt_e"))
+    i0 = next((i for i in range(len(t)) if not math.isnan(tn[i])), None)
+    for k, (lab, f, g) in enumerate((("norte", fn, tn), ("este", fe, te))):
+        ax = axs[3][k]
+        _shade(ax, t, modes, d["det"])
+        if i0 is None:
+            ax.text(0.5, 0.5, "log sin fc_n/tgt_n", ha="center", transform=ax.transAxes,
+                    fontsize=9, color="#888888")
+        else:
+            o = g[i0]
+            ax.plot(t, [100 * (v - o) for v in g], color="k", lw=1.2, ls="--", drawstyle="steps-post",
+                    label="objetivo del Pi (pad)")
+            ax.plot(t, [100 * (v - o) for v in f], color=C[0] if k == 0 else C[1], lw=1.3,
+                    label="posicion EKF del Pixhawk")
+            ax.legend(fontsize=7, loc="upper right")
+        ax.set_ylabel(f"{lab} [cm]")
+        ax.set_xlabel("t [s]")
+        ax.set_title(f"Pixhawk {lab}: posicion vs objetivo (si la linea no sigue al -- es el lazo xy)",
+                     fontsize=10)
+
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    out_png = out_png or path[:-4] + "_xy.png"
+    fig.savefig(out_png)
+    return out_png
+
+
 def make_figure(path: str, out_png: Optional[str] = None) -> str:
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -120,15 +289,7 @@ def make_figure(path: str, out_png: Optional[str] = None) -> str:
     axs = fig.subplots(5, 2)
 
     def shade(ax, lost=True):
-        for lab, a, b in _spans(t, modes):
-            ax.axvspan(a, b, color=MODE_COLORS.get(lab, "#F2F2F2"), zorder=0, lw=0)
-        if lost:
-            for lab, a, b in _spans(t, [v == 1 for v in d["det"]]):
-                if not lab:
-                    ax.axvspan(a, b, color="#BBBBBB", alpha=0.5, zorder=0.5, lw=0)
-        ax.grid(True, color="#CCCCCC", lw=0.6)
-        ax.set_xlim(t[0], t[-1])
-        ax.tick_params(labelsize=8)
+        _shade(ax, t, modes, d["det"], lost)
 
     # 1 height: response vs reference
     ax = axs[0][0]
@@ -268,10 +429,11 @@ def plot_async(csv_path: str, open_after: bool = True):
     """Background thread: never blocks the logger."""
     def run():
         try:
-            png = make_figure(csv_path)
-            print(f"[FLIGHT_PLOTS] Figure -> {png}")
-            if open_after:
-                show(png)
+            for maker in (make_figure, make_xy_figure):
+                png = maker(csv_path)
+                print(f"[FLIGHT_PLOTS] Figure -> {png}")
+                if open_after:
+                    show(png)
         except ImportError:
             print("[FLIGHT_PLOTS] matplotlib missing on this PC: pip install matplotlib")
         except Exception as e:
@@ -285,7 +447,8 @@ if __name__ == "__main__":
         print(__doc__)
         sys.exit(1)
     for p in args:
-        png = make_figure(p)
-        print(png)
-        if "--no-show" not in sys.argv:
-            show(png)
+        for maker in (make_figure, make_xy_figure):
+            png = maker(p)
+            print(png)
+            if "--no-show" not in sys.argv:
+                show(png)
