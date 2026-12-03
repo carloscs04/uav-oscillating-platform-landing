@@ -1,0 +1,8 @@
+duration 22.6 s, 528 rows
+marker lost 4 times
+phase      time_s  h_range_m      err_mean_cm  err_max_cm  swings/s  v_cmd_max_cm/s
+ALIGN        22.6  0.43-0.94             12.3        27.5      0.75            17.9
+time by height: 0.4-0.7: 16.1 s (err mean 12.9 cm), 0.7-up: 4.0 s (err mean 9.9 cm)
+notes: lost x12, no target x6
+last seen: h 0.494 m, err 0.059 m (fwd -0.033, right 0.049), phase ALIGN
+end phase ALIGN, note ''

@@ -1,0 +1,8 @@
+duration 0.7 s, 8 rows
+marker lost 1 times
+phase      time_s  h_range_m      err_mean_cm  err_max_cm  swings/s  v_cmd_max_cm/s
+HOLD          0.7  0.21-0.22              3.8         7.9      1.43             0.0
+time by height: 0.2-0.3: 0.2 s (err mean 3.8 cm)
+notes: align timeout x6, lost x1, no target x1
+last seen: h 0.221 m, err 0.079 m (fwd 0.079, right 0.005), phase HOLD
+end phase HOLD, note 'no target'

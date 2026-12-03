@@ -1,0 +1,16 @@
+LAND duration 36.4 s, 763 frames
+marker seen in 94% of frames, lost 9 times
+modes: LOITER 0.0-3.4 s, GUIDED 3.4-4.8 s, GUIDED pos 4.9-30.4 s, LAND pos 30.4-30.4 s, LAND 30.5-36.4 s
+held 9.2 s at 0.66 m before descending (centring)
+descent 0.47 m in 26.3 s (1.8 cm/s)
+height band   err_mean_cm  err_max_cm  side_speed_mean_cm/s
+>0.7 m               20.7        34.6                  15.7
+0.4-0.7 m            10.2        26.2                  15.0
+0.2-0.4 m             7.5        13.7                  21.9
+0.0-0.2 m             2.9         3.7                  29.0
+Pi latency frame->target: median 34 ms, p90 40 ms (+ camera exposure/USB, not measured)
+last seen (~touchdown error): h 0.186 m, err 3.7 cm (fwd +3.6, right +0.8 cm)
+flow quality 0.4-9.0 m: mean 75, min 0
+flow quality 0.2-0.4 m: mean 81, min 0
+flow quality 0.0-0.2 m: mean 109, min 63
+side speed at touchdown: 29.0 cm/s
